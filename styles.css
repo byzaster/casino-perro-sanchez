@@ -5985,3 +5985,26 @@ body,
 .poker-table-felt .seat-chips {
   min-height: 24px !important;
 }
+
+@media (min-width: 960px) and (min-height: 700px) {
+  #view-poker {
+    height: calc(100vh - 116px) !important;
+    max-height: calc(100vh - 116px) !important;
+    overflow: hidden !important;
+  }
+  #view-poker .poker-panel {
+    height: 100% !important;
+    display: flex;
+    flex-direction: column;
+  }
+  #view-poker .poker-felt-arena {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  #view-poker .poker-table-rim,
+  #view-poker .poker-table-felt {
+    height: 100% !important;
+    min-height: 0 !important;
+  }
+}
