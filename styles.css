@@ -5806,3 +5806,22 @@ canvas {
   width: 110px !important;
   height: 9px !important;
 }
+
+/* ================= POKER: BOTONES SIEMPRE VISIBLES SIN SCROLL ================= */
+.poker-table-felt {
+  padding: 14px 28px 16px !important;
+  gap: 10px !important;
+}
+
+.poker-user-area {
+  gap: 8px !important;
+}
+
+.poker-controls {
+  position: sticky;
+  bottom: 8px;
+  z-index: 25;
+  min-height: 112px;
+  justify-content: center;
+  backdrop-filter: blur(8px);
+}
