@@ -5057,3 +5057,7 @@ canvas {
   0% { opacity: 0.55; }
   100% { opacity: 0.95; }
 }
+
+.auth-logged-banner.hidden {
+  display: none !important;
+}

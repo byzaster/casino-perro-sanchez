@@ -1524,7 +1524,7 @@
         }
         if (this.autoSpinSec <= 0) {
           this.autoSpinSec = 20;
-          this.spin();
+          this.requestSpin();
         }
       }, 1000);
     }
