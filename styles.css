@@ -5946,3 +5946,14 @@ body,
 .bj-felt {
   overflow-anchor: none !important;
 }
+
+.poker-controls {
+  height: 108px !important;
+  min-height: 108px !important;
+  max-height: 108px !important;
+  overflow: hidden;
+}
+
+.poker-equity-bar {
+  min-height: 28px !important;
+}
