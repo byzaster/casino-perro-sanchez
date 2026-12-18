@@ -436,6 +436,8 @@ function sanitizeRoomForPlayer(room, viewerId) {
     youLastBonusClaimAt: viewer ? viewer.lastBonusClaimAt : 0,
     youAutoVaultPoker: viewer ? viewer.autoVaultPoker !== false : true,
     youAutoVaultRoulette: viewer ? viewer.autoVaultRoulette !== false : true,
+    voicePeers: Object.keys(room.voicePeers || {}),
+    voiceSignals: (room.voiceSignals || []).filter((s) => s.toId === viewerId),
     players: room.players.map((p) => {
       const revealCards = p.id === viewerId || (isShowdown && !p.folded);
       return {
@@ -928,6 +930,7 @@ function removePlayerFromRoom(room, player) {
   }
 
   room.clients.delete(player.id);
+  if (room.voicePeers) delete room.voicePeers[player.id];
   const idx = room.players.findIndex((p) => p.id === player.id);
   if (idx >= 0) room.players.splice(idx, 1);
 
@@ -1433,6 +1436,24 @@ const server = http.createServer(async (req, res) => {
         }
       } else if (action === 'chat_send') {
         addRoomChat(room, player.name, payload?.text, false);
+      } else if (action === 'voice_join') {
+        if (!room.voicePeers) room.voicePeers = {};
+        room.voicePeers[player.id] = true;
+        addRoomChat(room, 'Crupier', `🎙️ ${player.name} se unió al chat de voz.`, true);
+      } else if (action === 'voice_leave') {
+        if (room.voicePeers) delete room.voicePeers[player.id];
+      } else if (action === 'voice_signal') {
+        if (!room.voiceSignals) room.voiceSignals = [];
+        const now = Date.now();
+        room.voiceSignals = room.voiceSignals.filter((s) => now - s.ts < 15000).slice(-50);
+        room.voiceSignals.push({
+          id: crypto.randomBytes(4).toString('hex'),
+          fromId: player.id,
+          toId: String(payload?.toId || ''),
+          kind: String(payload?.kind || ''),
+          data: payload?.data || null,
+          ts: now
+        });
       } else if (action === 'send_throwable') {
         const toId = String(payload?.toPlayerId || '');
         const emoji = String(payload?.emoji || '🥧').slice(0, 8);
