@@ -708,13 +708,17 @@
 
     startLoop() {
       const tick = (now) => {
-        const dt = Math.min(0.05, Math.max(0.001, (now - this._lastFrame) / 1000));
-        this._lastFrame = now;
+        try {
+          const dt = Math.min(0.05, Math.max(0.001, (now - this._lastFrame) / 1000));
+          this._lastFrame = now;
 
-        this.wheel.update(dt);
-        this.croupier.update(dt);
-        if (this.canvas && this.canvas.offsetParent !== null) {
-          this.render();
+          this.wheel.update(dt);
+          this.croupier.update(dt);
+          if (this.canvas && this.canvas.offsetParent !== null) {
+            this.render();
+          }
+        } catch (err) {
+          console.error('[StageLoop]', err);
         }
 
         requestAnimationFrame(tick);

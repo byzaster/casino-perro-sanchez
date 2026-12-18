@@ -279,6 +279,9 @@
         viewBlackjack: document.getElementById('view-blackjack'),
         viewSlots: document.getElementById('view-slots'),
         btnRouletteLightning: document.getElementById('btn-roulette-lightning'),
+        rouletteCountdownHud: document.getElementById('roulette-countdown-hud'),
+        rouletteCountdownText: document.getElementById('roulette-countdown-text'),
+        rouletteCountdownFill: document.getElementById('roulette-countdown-fill'),
         mpPublicList: document.getElementById('mp-public-rooms-list'),
         btnMpRefreshPublic: document.getElementById('btn-mp-refresh-public'),
         profileVipBadge: document.getElementById('profile-vip-badge'),
@@ -354,6 +357,8 @@
         mpPlayersPills: document.getElementById('mp-players-pills'),
         btnMpCopyCode: document.getElementById('btn-mp-copy-code'),
         btnMpCopyLink: document.getElementById('btn-mp-copy-link'),
+        btnMpVoice: document.getElementById('btn-mp-voice'),
+        btnMpMute: document.getElementById('btn-mp-mute'),
         btnMpLeave: document.getElementById('btn-mp-leave'),
         onlineCountLabel: document.getElementById('online-count-label'),
         onlinePlayersList: document.getElementById('online-players-list')
@@ -438,6 +443,7 @@
         onState: (roomState) => this.handleRemoteRoomState(roomState),
         onLeave: () => this.handleLeaveRoomCleanup()
       });
+      this.voice = App.VoiceChat ? new App.VoiceChat() : null;
 
       this.auth = loadAuthSession();
       this.authMode = 'login';
@@ -862,6 +868,11 @@
             };
             const roomState = await this.mp.createRoom(this.selectedMpMode, name, this.state.balance, meta);
             this.closeMultiplayerModal();
+            if (this.pendingInviteTarget) {
+              const target = this.pendingInviteTarget;
+              this.pendingInviteTarget = null;
+              this.sendRoomInvite(target.sid, target.name, roomState.code, roomState.mode);
+            }
             const v = roomState.mode === 'roulette' ? 'roulette' : roomState.mode === 'blackjack' ? 'blackjack' : 'poker';
             this.switchView(v);
           } catch (err) {
@@ -912,6 +923,33 @@
           this.copyTextWithFeedback(url, this.dom.btnMpCopyLink, '✓ Enlace copiado');
         });
 
+        if (this.dom.btnMpVoice) {
+          this.dom.btnMpVoice.addEventListener('click', async () => {
+            if (!this.voice && App.VoiceChat) this.voice = new App.VoiceChat();
+            if (!this.voice) {
+              this.showGlobalWinBanner({ name: 'Voz', amount: 0, game: 'Recarga con Ctrl+F5 (falta js/multiplayer.js).', isJoin: true });
+              return;
+            }
+            try {
+              const on = await this.voice.toggleVoice(this.mp);
+              this.dom.btnMpVoice.classList.toggle('autovault-on', on);
+              this.dom.btnMpVoice.textContent = on ? '🎙️ Voz: ON' : '🎙️ Voz: OFF';
+              if (this.dom.btnMpMute) {
+                this.dom.btnMpMute.classList.toggle('hidden', !on);
+                this.dom.btnMpMute.textContent = '🔇 Silenciar';
+              }
+            } catch (err) {
+              this.showGlobalWinBanner({ name: 'Micrófono', amount: 0, game: err.message || 'Permiso de micrófono denegado o no disponible.', isJoin: true });
+            }
+          });
+        }
+        if (this.dom.btnMpMute) {
+          this.dom.btnMpMute.addEventListener('click', () => {
+            if (!this.voice) return;
+            const muted = this.voice.toggleMute();
+            this.dom.btnMpMute.textContent = muted ? '🔊 Reactivar micro' : '🔇 Silenciar';
+          });
+        }
         this.dom.btnMpLeave.addEventListener('click', () => {
           this.mp.leaveRoom();
         });
@@ -994,6 +1032,13 @@
     handleLeaveRoomCleanup() {
       this.lastRemoteSpinId = 0;
       this.lastRemoteRoomCode = null;
+      if (this.voice) this.voice.stop(null);
+      if (this.dom.btnMpVoice) {
+        this.dom.btnMpVoice.classList.remove('autovault-on');
+        this.dom.btnMpVoice.textContent = '🎙️ Voz: OFF';
+      }
+      if (this.dom.btnMpMute) this.dom.btnMpMute.classList.add('hidden');
+      if (this.dom.btnSpin) this.dom.btnSpin.classList.remove('hidden');
       if (this.dom.mpRoomBanner) this.dom.mpRoomBanner.classList.add('hidden');
       this.poker.setRemoteRoom(null, null);
       if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
@@ -1002,6 +1047,7 @@
 
     handleRemoteRoomState(roomState) {
       if (!roomState) return;
+      if (this.voice) this.voice.handleRoomState(roomState, this.mp);
       const isNewRoomJoin = this.lastRemoteRoomCode !== roomState.code;
       this.lastRemoteRoomCode = roomState.code;
       if (isNewRoomJoin && roomState.mode === 'roulette' && !this.wheel.isBusy()) {
@@ -1067,12 +1113,22 @@
       } else if (roomState.mode === 'roulette') {
         this.poker.setRemoteRoom(null, null);
         if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
+        if (this.dom.btnSpin) this.dom.btnSpin.classList.add('hidden');
         const rState = roomState.roulette;
         if (Array.isArray(rState.lightningNumbers) && rState.lightningNumbers.length > 0 && !this.wheel.isBusy()) {
-          this.applyLightningMap(rState.lightningNumbers);
+          const sig = JSON.stringify(rState.lightningNumbers);
+          if (this.lastRemoteLightningSig !== sig) {
+            this.lastRemoteLightningSig = sig;
+            this.applyLightningMap(rState.lightningNumbers);
+          }
+        }
+        if (!this.wheel.isBusy() && rState.sharedBets && this.table.syncSharedBets) {
+          this.table.syncSharedBets(rState.sharedBets);
+          this.refreshHUD(true);
         }
         if (!this.wheel.isBusy() && typeof rState.nextSpinSecondsLeft === 'number' && rState.nextSpinSecondsLeft > 0) {
           this.remoteAutoSpinEnd = Date.now() + rState.nextSpinSecondsLeft * 1000;
+          this.updateRouletteCountdownHUD(rState.nextSpinSecondsLeft);
           if (this.dom.wheelStatusText) {
             this.dom.wheelStatusText.textContent = `Próxima tirada en ${rState.nextSpinSecondsLeft}s • ¡Hagan sus apuestas!`;
           }
@@ -1466,8 +1522,7 @@
       if (this.wheel.isBusy()) return;
 
       if (this.mp && this.mp.isActive() && this.mp.roomState?.mode === 'roulette') {
-        this.mp.sendAction('roulette_spin');
-        return;
+        return; // En multijugador solo gira el crupier automáticamente cada 20s
       }
 
       const betsSnapshot = this.table.snapshotBets();
@@ -1503,7 +1558,7 @@
       if (phase === 'launching') {
         badge.classList.add('phase-launching');
         badge.textContent = 'Tirando de la ruleta...';
-        this.dom.wheelStatusText.textContent = 'Crupier girando el cilindro';
+        if (this.dom.wheelStatusText) this.dom.wheelStatusText.textContent = 'Crupier girando el cilindro';
         this.croupier.setState(
           'launching',
           totalBet > 0
@@ -1513,17 +1568,17 @@
       } else if (phase === 'spinning') {
         badge.classList.add('phase-spinning');
         badge.textContent = 'Ruleta rodando...';
-        this.dom.wheelStatusText.textContent = 'Cilindro y bola en movimiento';
+        if (this.dom.wheelStatusText) this.dom.wheelStatusText.textContent = 'Cilindro y bola en movimiento';
         this.croupier.setState('spinning', 'La bola ya corre por el carril mientras el cilindro sigue rodando...');
       } else if (phase === 'locked') {
         badge.classList.add('phase-locked');
         badge.textContent = 'No va más';
-        this.dom.wheelStatusText.textContent = 'Descendiendo hacia las casillas';
+        if (this.dom.wheelStatusText) this.dom.wheelStatusText.textContent = 'Descendiendo hacia las casillas';
         this.croupier.setState('locked', '¡No va más! La bola rebota en los deflectores...');
       } else if (phase === 'result') {
         badge.classList.add('phase-result');
         badge.textContent = 'Número ganador';
-        this.dom.wheelStatusText.textContent = 'Resultado confirmado';
+        if (this.dom.wheelStatusText) this.dom.wheelStatusText.textContent = 'Resultado confirmado';
       }
     }
 
@@ -1588,26 +1643,42 @@
       this.applyLightningMap(entries);
     }
 
+    updateRouletteCountdownHUD(sec) {
+      const s = Math.max(0, Math.min(20, Math.round(sec)));
+      if (this.dom.rouletteCountdownHud) {
+        this.dom.rouletteCountdownHud.classList.toggle('urgent', s > 0 && s <= 5);
+      }
+      if (this.dom.rouletteCountdownText) {
+        this.dom.rouletteCountdownText.textContent = s > 0 ? `⏱ Crupier tira en ${s}s` : '🎡 ¡Girando ruleta!';
+      }
+      if (this.dom.rouletteCountdownFill) {
+        this.dom.rouletteCountdownFill.style.width = `${(s / 20) * 100}%`;
+      }
+    }
+
     startAutoRouletteClock() {
       if (this.autoRouletteTimer) clearInterval(this.autoRouletteTimer);
+      this.updateRouletteCountdownHUD(this.autoSpinSec ?? 20);
       this.autoRouletteTimer = setInterval(() => {
-        if (this.activeView !== 'roulette' || !this.wheel || this.wheel.isBusy()) return;
+        if (this.activeView !== 'roulette' || !this.wheel) return;
+        if (this.wheel.isBusy()) {
+          this.updateRouletteCountdownHUD(0);
+          return;
+        }
         if (this.mp && this.mp.isActive()) {
           if (this.mp.roomState && this.mp.roomState.mode === 'roulette' && this.remoteAutoSpinEnd > 0) {
             const rem = Math.max(0, Math.ceil((this.remoteAutoSpinEnd - Date.now()) / 1000));
-            if (this.dom.wheelStatusText && rem > 0) {
-              this.dom.wheelStatusText.textContent = `Próxima tirada en ${rem}s • ¡Hagan sus apuestas!`;
-              if (rem <= 3 && App.Audio && App.Audio.playCheckTap) App.Audio.playCheckTap();
+            this.updateRouletteCountdownHUD(rem);
+            if (rem > 0 && rem <= 3 && App.Audio && App.Audio.playCheckTap) {
+              App.Audio.playCheckTap();
             }
           }
           return;
         }
         this.autoSpinSec = Math.max(0, (this.autoSpinSec ?? 20) - 1);
-        if (this.dom.wheelStatusText && this.autoSpinSec > 0) {
-          this.dom.wheelStatusText.textContent = `Próxima tirada en ${this.autoSpinSec}s • ¡Hagan sus apuestas!`;
-          if (this.autoSpinSec <= 3 && App.Audio && App.Audio.playCheckTap) {
-            App.Audio.playCheckTap();
-          }
+        this.updateRouletteCountdownHUD(this.autoSpinSec);
+        if (this.autoSpinSec > 0 && this.autoSpinSec <= 3 && App.Audio && App.Audio.playCheckTap) {
+          App.Audio.playCheckTap();
         }
         if (this.autoSpinSec <= 0) {
           this.autoSpinSec = 20;
@@ -1666,7 +1737,7 @@
       this.dom.resultBadge.textContent = String(winningNumber);
       this.dom.resultMeta.textContent = `${colorLabel} • ${parity}`;
       this.autoSpinSec = 20;
-      if (this.lightningEnabled) {
+      if (this.lightningEnabled && !isRemoteSync) {
         setTimeout(() => this.rollLightningNumbers(), 900);
       }
 
@@ -2306,9 +2377,33 @@
               .map((p) => {
                 const safeN = String(p.name || 'Jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                 const tag = p.inRoom && p.roomCode ? ` • Sala ${p.roomCode}` : '';
-                return `<span class="online-player-pill ${p.inRoom ? 'in-room' : ''}">${safeN}${tag}</span>`;
+                const isMe = p.sessionId === sid || p.name === (this.state.playerName || 'Jugador 1');
+                const invAttr = !isMe ? `data-invite-sid="${p.sessionId || ''}" data-invite-name="${safeN}" title="Haz clic para invitar a ${safeN} a jugar"` : '';
+                return `<span class="online-player-pill ${p.inRoom ? 'in-room' : ''} ${!isMe ? 'can-invite' : ''}" ${invAttr}>${safeN}${tag}${!isMe ? ' 📩' : ''}</span>`;
               })
               .join('');
+            this.dom.onlinePlayersList.querySelectorAll('[data-invite-name]').forEach((pill) => {
+              pill.addEventListener('click', () => {
+                const tSid = pill.dataset.inviteSid || '';
+                const tName = pill.dataset.inviteName || 'Jugador';
+                if (this.mp && this.mp.isActive() && this.mp.session) {
+                  this.sendRoomInvite(tSid, tName, this.mp.session.code, this.mp.roomState?.mode || 'poker-1v1');
+                } else {
+                  this.pendingInviteTarget = { sid: tSid, name: tName };
+                  this.openMultiplayerModal();
+                  this.setMpError(`Elige un modo y pulsa "Crear sala" para enviar la invitación a ${tName}.`);
+                }
+              });
+            });
+          }
+          if (Array.isArray(data.invites) && data.invites.length > 0) {
+            if (!this.seenInviteIds) this.seenInviteIds = new Set();
+            data.invites.forEach((inv) => {
+              if (inv && inv.id && !this.seenInviteIds.has(inv.id)) {
+                this.seenInviteIds.add(inv.id);
+                this.showRoomInviteToast(inv);
+              }
+            });
           }
           if (Array.isArray(data.wins) && data.wins.length > 0) {
             const latest = data.wins[data.wins.length - 1];
@@ -2392,6 +2487,52 @@
           game: gameLabel || 'Casino'
         })
       }).catch(() => {});
+    }
+
+    async sendRoomInvite(toSessionId, toName, roomCode, mode) {
+      try {
+        await fetch('/api/rooms/invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            toSessionId,
+            toName,
+            fromName: this.state.playerName || 'Jugador 1',
+            roomCode,
+            mode
+          })
+        });
+        this.showGlobalWinBanner({ name: toName, amount: 0, game: `Invitación enviada a la sala ${roomCode} 📩`, isJoin: true });
+      } catch (_) {}
+    }
+
+    showRoomInviteToast(inv) {
+      const old = document.getElementById('room-invite-toast');
+      if (old) old.remove();
+      if (App.Audio && App.Audio.playChatPing) App.Audio.playChatPing();
+      const safeFrom = String(inv.fromName || 'Un jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const modeLbl = this.mp ? this.mp.getModeLabel(inv.mode) : inv.mode;
+      const el = document.createElement('div');
+      el.id = 'room-invite-toast';
+      el.className = 'room-invite-toast';
+      el.innerHTML = `
+        <div class="room-invite-text">
+          <strong>📩 Invitación de ${safeFrom}</strong>
+          <small>Te invita a jugar a <b>${modeLbl}</b> (Sala <code>${inv.roomCode}</code>)</small>
+        </div>
+        <div class="room-invite-actions">
+          <button id="btn-accept-invite" class="btn btn-gold" type="button">✅ Aceptar</button>
+          <button id="btn-decline-invite" class="btn btn-subtle" type="button">✕</button>
+        </div>
+      `;
+      document.body.appendChild(el);
+      document.getElementById('btn-accept-invite').addEventListener('click', () => {
+        el.remove();
+        if (this.dom.mpJoinCode) this.dom.mpJoinCode.value = inv.roomCode;
+        if (this.dom.btnMpJoin) this.dom.btnMpJoin.click();
+      });
+      document.getElementById('btn-decline-invite').addEventListener('click', () => el.remove());
+      setTimeout(() => el.remove(), 25000);
     }
 
     showGlobalWinBanner(win) {

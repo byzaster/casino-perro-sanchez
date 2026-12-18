@@ -258,5 +258,148 @@
     }
   }
 
+  class VoiceChat {
+    constructor() {
+      this.enabled = false;
+      this.muted = false;
+      this.localStream = null;
+      this.peers = new Map();
+      this.seenSignals = new Set();
+      this.audioEls = new Map();
+    }
+
+    async toggleVoice(mpClient) {
+      if (this.enabled) {
+        this.stop(mpClient);
+        return false;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Tu navegador o enlace actual no permite acceso al micrófono (requiere HTTPS).');
+      }
+      this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.enabled = true;
+      this.muted = false;
+      if (mpClient) mpClient.sendAction('voice_join', {});
+      return true;
+    }
+
+    toggleMute() {
+      if (!this.localStream) return false;
+      this.muted = !this.muted;
+      this.localStream.getAudioTracks().forEach((t) => {
+        t.enabled = !this.muted;
+      });
+      return this.muted;
+    }
+
+    stop(mpClient) {
+      const wasEnabled = this.enabled;
+      this.enabled = false;
+      this.muted = false;
+      this.peers.forEach((pc) => {
+        try { pc.close(); } catch (_) {}
+      });
+      this.peers.clear();
+      this.audioEls.forEach((el) => {
+        try { el.remove(); } catch (_) {}
+      });
+      this.audioEls.clear();
+      this.seenSignals.clear();
+      if (this.localStream) {
+        this.localStream.getTracks().forEach((t) => t.stop());
+        this.localStream = null;
+      }
+      if (wasEnabled && mpClient && mpClient.isActive()) {
+        mpClient.sendAction('voice_leave', {});
+      }
+    }
+
+    createPeer(peerId, mpClient) {
+      const pc = new RTCPeerConnection({
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ]
+      });
+      if (this.localStream) {
+        this.localStream.getTracks().forEach((t) => pc.addTrack(t, this.localStream));
+      }
+      pc.onicecandidate = (e) => {
+        if (e.candidate && mpClient && mpClient.isActive()) {
+          mpClient.sendAction('voice_signal', { toId: peerId, kind: 'ice', data: e.candidate });
+        }
+      };
+      pc.ontrack = (e) => {
+        let el = this.audioEls.get(peerId);
+        if (!el) {
+          el = document.createElement('audio');
+          el.autoplay = true;
+          el.playsInline = true;
+          document.body.appendChild(el);
+          this.audioEls.set(peerId, el);
+        }
+        if (e.streams && e.streams[0]) el.srcObject = e.streams[0];
+      };
+      this.peers.set(peerId, pc);
+      return pc;
+    }
+
+    async handleRoomState(roomState, mpClient) {
+      if (!this.enabled || !roomState || !mpClient) return;
+      const voicePeers = new Set(Array.isArray(roomState.voicePeers) ? roomState.voicePeers : []);
+      const youId = roomState.youId;
+
+      // Limpiar peers desconectados de voz
+      for (const [pid, pc] of this.peers.entries()) {
+        if (!voicePeers.has(pid)) {
+          try { pc.close(); } catch (_) {}
+          this.peers.delete(pid);
+          const el = this.audioEls.get(pid);
+          if (el) { try { el.remove(); } catch (_) {} this.audioEls.delete(pid); }
+        }
+      }
+
+      // Iniciar ofertas hacia nuevos compañeros (desempate determinista por ID)
+      for (const pid of voicePeers) {
+        if (pid === youId || this.peers.has(pid)) continue;
+        if (String(youId) < String(pid)) {
+          try {
+            const pc = this.createPeer(pid, mpClient);
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            mpClient.sendAction('voice_signal', { toId: pid, kind: 'offer', data: offer });
+          } catch (_) {}
+        }
+      }
+
+      // Procesar señales entrantes
+      const sigs = Array.isArray(roomState.voiceSignals) ? roomState.voiceSignals : [];
+      for (const sig of sigs) {
+        if (!sig || !sig.id || this.seenSignals.has(sig.id)) continue;
+        this.seenSignals.add(sig.id);
+        if (this.seenSignals.size > 150) this.seenSignals.clear();
+        const fromId = sig.fromId;
+        if (!fromId || fromId === youId) continue;
+
+        try {
+          if (sig.kind === 'offer' && sig.data) {
+            const pc = this.peers.get(fromId) || this.createPeer(fromId, mpClient);
+            await pc.setRemoteDescription(new RTCSessionDescription(sig.data));
+            const ans = await pc.createAnswer();
+            await pc.setLocalDescription(ans);
+            mpClient.sendAction('voice_signal', { toId: fromId, kind: 'answer', data: ans });
+          } else if (sig.kind === 'answer' && sig.data) {
+            const pc = this.peers.get(fromId);
+            if (pc) await pc.setRemoteDescription(new RTCSessionDescription(sig.data));
+          } else if (sig.kind === 'ice' && sig.data) {
+            const pc = this.peers.get(fromId);
+            if (pc) await pc.addIceCandidate(new RTCIceCandidate(sig.data));
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  App.VoiceChat = VoiceChat;
   App.MultiplayerClient = MultiplayerClient;
 })(window);

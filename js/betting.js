@@ -400,6 +400,17 @@
       return refunded;
     }
 
+    syncSharedBets(sharedBets = {}) {
+      this.spots.forEach((spot) => {
+        const nextAmt = Math.max(0, Math.floor(Number(sharedBets[spot.id]) || 0));
+        if (spot.amount !== nextAmt) {
+          spot.amount = nextAmt;
+          spot.chips = nextAmt > 0 ? [nextAmt] : [];
+          this.renderSpotChip(spot);
+        }
+      });
+    }
+
     getTotalBet() {
       let sum = 0;
       this.spots.forEach((spot) => {

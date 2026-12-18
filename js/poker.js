@@ -469,17 +469,20 @@
       this.remoteRoom = roomState;
 
       if (!roomState || !['poker-1v1', 'poker-2v2', 'poker-5p', 'poker-sng'].includes(roomState.mode)) {
+        const had = Boolean(this.remoteRoom);
         this.remoteRoom = null;
         this.mpClient = null;
         this.lastRemoteSig = '';
         this.lastRemoteBets.clear();
         this.lastRemotePlayerMeta.clear();
         this.lastRemoteFourColor = null;
-      this.lastGiftId = null;
-      this.lastThrowId = null;
-      this.pendingThrowAnim = null;
-        this.render();
-        this.renderChatPanel();
+        this.lastGiftId = null;
+        this.lastThrowId = null;
+        this.pendingThrowAnim = null;
+        if (had) {
+          this.render();
+          this.renderChatPanel();
+        }
         return;
       }
 
