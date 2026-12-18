@@ -5893,35 +5893,48 @@ canvas {
   min-height: 94px;
 }
 
-@media (max-height: 880px), (max-width: 1400px) {
+@media (max-height: 960px), (max-width: 1600px) {
   .hud-header {
-    padding: 6px 14px !important;
+    padding: 5px 14px !important;
   }
   .game-nav {
-    padding: 6px 14px !important;
+    padding: 5px 14px !important;
+  }
+  .stage-header {
+    padding: 6px 12px !important;
+  }
+  .poker-mode-bar {
+    padding: 4px 10px !important;
+  }
+  .poker-table-rim {
+    padding: 8px !important;
   }
   .poker-table-felt {
-    padding: 8px 20px 10px !important;
-    gap: 6px !important;
+    padding: 6px 18px 8px !important;
+    gap: 4px !important;
   }
   #poker-dealer-canvas {
-    height: 108px !important;
+    height: 88px !important;
     width: auto !important;
   }
   .poker-community-cards .playing-card {
-    width: 60px !important;
-    height: 86px !important;
+    width: 54px !important;
+    height: 76px !important;
+  }
+  .poker-user-area {
+    gap: 4px !important;
   }
   .poker-controls {
-    min-height: 104px !important;
-    padding: 8px 12px !important;
+    min-height: 88px !important;
+    padding: 6px 10px !important;
+    gap: 4px !important;
   }
   .bj-felt {
-    padding: 10px 20px !important;
-    gap: 8px !important;
+    padding: 8px 18px !important;
+    gap: 6px !important;
   }
   #bj-dealer-canvas {
-    height: 140px !important;
+    height: 120px !important;
     width: auto !important;
   }
 }
