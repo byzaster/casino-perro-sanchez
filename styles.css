@@ -5877,3 +5877,51 @@ canvas {
 .mp-public-title {
   white-space: nowrap;
 }
+
+/* ================= HUD FIJO Y ANTI-SALTOS EN PANTALLAS PEQUEÑAS ================= */
+.hud-header {
+  position: sticky;
+  top: 0;
+  z-index: 70;
+  backdrop-filter: blur(10px);
+}
+
+.bj-controls {
+  position: sticky;
+  bottom: 8px;
+  z-index: 25;
+  min-height: 94px;
+}
+
+@media (max-height: 880px), (max-width: 1400px) {
+  .hud-header {
+    padding: 6px 14px !important;
+  }
+  .game-nav {
+    padding: 6px 14px !important;
+  }
+  .poker-table-felt {
+    padding: 8px 20px 10px !important;
+    gap: 6px !important;
+  }
+  #poker-dealer-canvas {
+    height: 108px !important;
+    width: auto !important;
+  }
+  .poker-community-cards .playing-card {
+    width: 60px !important;
+    height: 86px !important;
+  }
+  .poker-controls {
+    min-height: 104px !important;
+    padding: 8px 12px !important;
+  }
+  .bj-felt {
+    padding: 10px 20px !important;
+    gap: 8px !important;
+  }
+  #bj-dealer-canvas {
+    height: 140px !important;
+    width: auto !important;
+  }
+}
