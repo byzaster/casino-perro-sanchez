@@ -1030,38 +1030,70 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === '/api/online') {
     const nowOn = Date.now();
+    let mySid = '';
+    let myNameLower = '';
     if (req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const sid = String(body.sessionId || '').trim();
+        mySid = String(body.sessionId || '').trim();
         const onName = String(body.name || 'Jugador').trim().slice(0, 18) || 'Jugador';
-        if (sid) {
-          onlineUsers.set(sid, { name: onName, roomCode: String(body.roomCode || ''), lastSeen: nowOn });
+        myNameLower = onName.toLowerCase();
+        if (mySid) {
+          onlineUsers.set(mySid, { name: onName, roomCode: String(body.roomCode || ''), lastSeen: nowOn });
         }
       } catch (_) {}
     }
     for (const [k, v] of onlineUsers.entries()) {
       if (nowOn - v.lastSeen > 45000) onlineUsers.delete(k);
     }
+    if (!global.roomInvites) global.roomInvites = [];
+    global.roomInvites = global.roomInvites.filter((inv) => nowOn - inv.ts < 45000);
+
     const listOut = [];
     const seenNames = new Set();
+    for (const [sidKey, u] of onlineUsers.entries()) {
+      const k = String(u.name || '').toLowerCase();
+      if (!seenNames.has(k)) {
+        seenNames.add(k);
+        listOut.push({ sessionId: sidKey, name: u.name, inRoom: Boolean(u.roomCode), roomCode: u.roomCode || '' });
+      }
+    }
     for (const r of rooms.values()) {
       for (const rp of r.players) {
         const k = String(rp.name || '').toLowerCase();
         if (!seenNames.has(k)) {
           seenNames.add(k);
-          listOut.push({ name: rp.name, inRoom: true, roomCode: r.code });
+          listOut.push({ sessionId: '', name: rp.name, inRoom: true, roomCode: r.code });
         }
       }
     }
-    for (const u of onlineUsers.values()) {
-      const k = String(u.name || '').toLowerCase();
-      if (!seenNames.has(k)) {
-        seenNames.add(k);
-        listOut.push({ name: u.name, inRoom: Boolean(u.roomCode), roomCode: u.roomCode || '' });
-      }
+    const myInvites = global.roomInvites.filter(
+      (inv) => (mySid && inv.toSessionId === mySid) || (myNameLower && inv.toName.toLowerCase() === myNameLower)
+    );
+    return sendJson(res, 200, { ok: true, count: listOut.length, players: listOut, wins: globalWins, invites: myInvites });
+  }
+
+  if (pathname === '/api/rooms/invite' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      if (!global.roomInvites) global.roomInvites = [];
+      const roomCode = String(body.roomCode || '').trim().toUpperCase();
+      if (!roomCode) return sendJson(res, 400, { error: 'Falta código de sala.' });
+      const inv = {
+        id: crypto.randomBytes(4).toString('hex'),
+        toSessionId: String(body.toSessionId || '').trim(),
+        toName: String(body.toName || '').trim().slice(0, 18),
+        fromName: String(body.fromName || 'Un jugador').trim().slice(0, 18),
+        roomCode,
+        mode: String(body.mode || 'poker-1v1'),
+        ts: Date.now()
+      };
+      global.roomInvites.push(inv);
+      if (global.roomInvites.length > 50) global.roomInvites.shift();
+      return sendJson(res, 200, { ok: true });
+    } catch (_) {
+      return sendJson(res, 400, { error: 'Petición inválida' });
     }
-    return sendJson(res, 200, { ok: true, count: listOut.length, players: listOut, wins: globalWins });
   }
 
   if (pathname === '/api/account/register' && req.method === 'POST') {
