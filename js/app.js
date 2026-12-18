@@ -1770,7 +1770,10 @@
       this.saveState();
       this.refreshHUD(false, payout);
       this.updateControlsAvailability();
-      if (totalBet > 0) this.trackMission('roulette_spins', 1);
+      if (totalBet > 0) {
+        this.trackMission('roulette_spins', 1);
+        if (payout > 0) this.trackMission('roulette_wins', 1);
+      }
       if (payout >= 10000) this.announceGlobalWin(payout, 'Ruleta En Vivo');
       this.triggerLuckyDropCheck();
 
@@ -1942,6 +1945,7 @@
     }
 
     recordGameStat(won, prize, staked, gameName = 'Juego') {
+      if (staked > 0) this.trackMission('high_roller', Math.round(staked));
       if (!this.state.stats) {
         this.state.stats = { handsPlayed: 0, handsWon: 0, biggestWin: 0, xp: 0 };
       }
@@ -2580,7 +2584,20 @@
     getDailyMissions() {
       const today = getTodayDateKey();
       const key = 'casino_missions_v1';
-      let data = { date: today, progress: { roulette_spins: 0, poker_hands: 0, blackjack_hands: 0 }, claimed: {} };
+      let data = {
+        date: today,
+        progress: {
+          roulette_spins: 0,
+          roulette_wins: 0,
+          poker_hands: 0,
+          poker_wins: 0,
+          blackjack_hands: 0,
+          slots_spins: 0,
+          slots_wins: 0,
+          high_roller: 0
+        },
+        claimed: {}
+      };
       try {
         const raw = localStorage.getItem(key);
         if (raw) {
@@ -2639,8 +2656,13 @@
       const data = this.getDailyMissions();
       const defs = [
         { id: 'roulette_spins', title: '🎡 3 tiradas en Ruleta', goal: 3, reward: 2500 },
-        { id: 'poker_hands', title: '🃏 2 manos en Póker', goal: 2, reward: 5000 },
-        { id: 'blackjack_hands', title: '🂡 2 manos en Blackjack 21', goal: 2, reward: 2500 }
+        { id: 'roulette_wins', title: '🎯 Gana 2 apuestas en Ruleta', goal: 2, reward: 6000 },
+        { id: 'poker_hands', title: '🃏 3 manos en Póker', goal: 3, reward: 5000 },
+        { id: 'poker_wins', title: '🏆 Gana 1 mano de Póker', goal: 1, reward: 8000 },
+        { id: 'blackjack_hands', title: '🂡 3 manos en Blackjack 21', goal: 3, reward: 4000 },
+        { id: 'slots_spins', title: '🎰 5 tiradas en Slots VIP', goal: 5, reward: 3500 },
+        { id: 'slots_wins', title: '💎 2 premios en Slots VIP', goal: 2, reward: 7500 },
+        { id: 'high_roller', title: '💰 Apuesta 10.000 € acumulados', goal: 10000, reward: 12000 }
       ];
       this.dom.missionsList.innerHTML = defs.map((m) => {
         const cur = Math.min(m.goal, data.progress[m.id] || 0);

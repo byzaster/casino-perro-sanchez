@@ -326,6 +326,10 @@
       if (this.wallet.recordGameStat) {
         this.wallet.recordGameStat(totalWin > 0, totalWin, stake, 'Slots VIP');
       }
+      if (this.wallet.onMissionProgress) {
+        this.wallet.onMissionProgress('slots_spins', 1);
+        if (totalWin > 0) this.wallet.onMissionProgress('slots_wins', 1);
+      }
       this.saveLocalSlots();
       this.render();
     }

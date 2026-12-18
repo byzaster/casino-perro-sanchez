@@ -121,7 +121,7 @@
     [2000, 4000],
     [4000, 8000]
   ];
-  const TOURNEY_BUYINS = [500, 1000, 2500, 5000];
+  const TOURNEY_BUYINS = [500, 1000, 2500, 5000, 25000, 100000, 500000, 1000000];
 
   function formatChipsOnly(n) {
     return `${Math.max(0, Math.round(Number(n) || 0)).toLocaleString('es-ES')}`;
@@ -1693,6 +1693,13 @@
       this.pendingPotSweepTo = winIds[0];
       this.lastAward = { winnerIds: new Set(this.winnerIds), amount: displayAward };
       this.dealer.triggerAward(winIds[0]);
+      if (this.wallet && this.wallet.onMissionProgress) {
+        this.wallet.onMissionProgress('poker_hands', 1);
+        const humanSeat = this.players[0];
+        if (humanSeat && this.winnerIds.has(humanSeat.id)) {
+          this.wallet.onMissionProgress('poker_wins', 1);
+        }
+      }
 
       if (humanRefunded > 0) {
         this.wallet.adjustBalance(humanRefunded);

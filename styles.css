@@ -5825,3 +5825,55 @@ canvas {
   justify-content: center;
   backdrop-filter: blur(8px);
 }
+
+/* ================= FIXES VISUALES QA (RULETA, SLOTS, MULTIJUGADOR, DEALER) ================= */
+.fire-hot-spot::after,
+.fire-hot-spot::before {
+  opacity: 0.62 !important;
+}
+
+.fire-hot-spot .bet-num,
+.fire-hot-spot span:not(.lightning-mult-tag):not(.chip-stack) {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.9) !important;
+  position: relative;
+  z-index: 3;
+}
+
+#poker-dealer-canvas,
+#bj-dealer-canvas {
+  -webkit-mask-image: radial-gradient(ellipse 78% 78% at 50% 48%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse 78% 78% at 50% 48%, #000 62%, transparent 100%);
+}
+
+.slots-custom-box input,
+#slots-custom-bet {
+  background: rgba(11, 17, 26, 0.92) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(245, 215, 127, 0.35) !important;
+  border-radius: 8px !important;
+  padding: 6px 10px !important;
+}
+
+.slots-chat-panel {
+  background: #0b111a !important;
+  position: relative;
+  z-index: 10;
+}
+
+.slots-chat-item-head,
+.slots-chat-meta {
+  display: flex !important;
+  align-items: center;
+  gap: 6px !important;
+}
+
+.mp-join-card,
+.mp-lobby-col {
+  justify-content: flex-start !important;
+  gap: 12px !important;
+}
+
+.mp-public-header h3,
+.mp-public-title {
+  white-space: nowrap;
+}
