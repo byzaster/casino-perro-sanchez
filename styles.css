@@ -4314,3 +4314,81 @@ body {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+
+/* ================= HD VISUAL POLISH (60 FPS SAFE) ================= */
+.topbar,
+.game-nav,
+.panel {
+  border-color: rgba(245, 215, 127, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.stat-value,
+.seat-stack,
+.wheel-title,
+.pot-amount-pill {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.stat-box {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.game-tab {
+  letter-spacing: 0.015em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.game-tab.active {
+  background: linear-gradient(135deg, rgba(245, 215, 127, 0.28) 0%, rgba(212, 175, 55, 0.14) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 200, 0.35),
+    0 4px 16px rgba(212, 175, 55, 0.26);
+}
+
+.btn {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.playing-card {
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.75);
+  -webkit-font-smoothing: antialiased;
+}
+
+.poker-table-rim,
+.bj-table-rim {
+  box-shadow:
+    inset 0 2px 6px rgba(255, 215, 140, 0.24),
+    inset 0 -4px 12px rgba(0, 0, 0, 0.65),
+    0 24px 60px rgba(0, 0, 0, 0.75);
+}
+
+.poker-table-felt,
+.bj-felt {
+  box-shadow:
+    inset 0 0 65px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(245, 215, 127, 0.22);
+}
+
+.seat-avatar-img,
+canvas {
+  image-rendering: auto;
+}
