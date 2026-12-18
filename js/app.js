@@ -17,6 +17,41 @@
 
   const PROFILE_STORAGE_KEY = 'casino_royale_profile_v1';
   const AUTH_STORAGE_KEY = 'casino_royale_auth_v1';
+  const LOCAL_ACCOUNTS_KEY = 'casino_royale_local_accounts_v1';
+
+  function loadLocalAccounts() {
+    try {
+      const raw = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveLocalAccountRecord(username, password, stateObj) {
+    if (!username) return;
+    try {
+      const all = loadLocalAccounts();
+      const key = String(username).trim().toLowerCase();
+      const prev = all[key] || {};
+      all[key] = {
+        username: String(username).trim(),
+        password: password !== null && password !== undefined ? String(password) : (prev.password || ''),
+        displayName: (stateObj && stateObj.playerName) || prev.displayName || String(username).trim(),
+        avatarImg: (stateObj && typeof stateObj.playerAvatarImg === 'string') ? stateObj.playerAvatarImg : (prev.avatarImg || ''),
+        balance: stateObj && stateObj.balance !== undefined ? Math.max(0, Math.floor(Number(stateObj.balance) || 0)) : (prev.balance ?? 20000),
+        vault: stateObj && stateObj.vault !== undefined ? Math.max(0, Math.floor(Number(stateObj.vault) || 0)) : (prev.vault ?? 0),
+        bonusClaimsUsed: stateObj && stateObj.bonusClaimsUsed !== undefined ? Number(stateObj.bonusClaimsUsed) || 0 : (prev.bonusClaimsUsed || 0),
+        bonusClaimDate: (stateObj && stateObj.bonusClaimDate) || prev.bonusClaimDate || '',
+        lastBonusClaimAt: stateObj && stateObj.lastBonusClaimAt !== undefined ? Number(stateObj.lastBonusClaimAt) || 0 : (prev.lastBonusClaimAt || 0),
+        autoVaultPoker: stateObj && typeof stateObj.autoVaultPoker === 'boolean' ? stateObj.autoVaultPoker : (prev.autoVaultPoker !== false),
+        autoVaultRoulette: stateObj && typeof stateObj.autoVaultRoulette === 'boolean' ? stateObj.autoVaultRoulette : (prev.autoVaultRoulette !== false)
+      };
+      localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(all));
+    } catch (_) {}
+  }
 
   function loadAuthSession() {
     try {
@@ -171,6 +206,7 @@
         // Ignorar errores de almacenamiento
       }
       if (this.auth && this.auth.username && this.auth.token) {
+        saveLocalAccountRecord(this.auth.username, null, this.state);
         this.scheduleAccountSync();
       }
     }
@@ -241,6 +277,12 @@
         viewRoulette: document.getElementById('view-roulette'),
         viewPoker: document.getElementById('view-poker'),
         viewBlackjack: document.getElementById('view-blackjack'),
+        viewSlots: document.getElementById('view-slots'),
+        btnRouletteLightning: document.getElementById('btn-roulette-lightning'),
+        mpPublicList: document.getElementById('mp-public-rooms-list'),
+        btnMpRefreshPublic: document.getElementById('btn-mp-refresh-public'),
+        profileVipBadge: document.getElementById('profile-vip-badge'),
+        profileStatsGrid: document.getElementById('profile-stats-grid'),
         rouletteHotCold: document.getElementById('roulette-hotcold'),
 
         // Ranking y Misiones
@@ -340,6 +382,7 @@
         openProfile: () => this.openProfileModal(),
         checkLuckyDrop: () => this.triggerLuckyDropCheck(),
         onMissionProgress: (key, delta) => this.trackMission(key, delta),
+        recordGameStat: (won, prize, staked) => this.recordGameStat(won, prize, staked),
         adjustBalance: (delta, lastWinAmount = null) => {
           this.state.balance = Math.max(0, Math.round(this.state.balance + delta));
           this.saveState();
@@ -372,6 +415,12 @@
 
       this.poker = new App.PokerGame(this.dom.viewPoker, sharedWallet);
       this.blackjack = App.BlackjackGame ? new App.BlackjackGame(this.dom.viewBlackjack, sharedWallet) : null;
+      this.slots = App.SlotsGame && this.dom.viewSlots ? new App.SlotsGame(this.dom.viewSlots, sharedWallet) : null;
+      this.lightningEnabled = true;
+      this.lightningMap = new Map();
+      this.autoSpinSec = 20;
+      this.restoreOrRollLightningNumbers();
+      this.startAutoRouletteClock();
 
       this.mp = new App.MultiplayerClient({
         onState: (roomState) => this.handleRemoteRoomState(roomState),
@@ -402,7 +451,8 @@
         } else {
           this.mp.tryRestoreSession().then((restored) => {
             if (restored) {
-              this.switchView(restored.mode === 'roulette' ? 'roulette' : 'poker');
+              const v = restored.mode === 'roulette' ? 'roulette' : restored.mode === 'blackjack' ? 'blackjack' : 'poker';
+              this.switchView(v);
             }
           });
         }
@@ -680,6 +730,18 @@
       });
 
       // Eventos del lobby multijugador
+      if (this.dom.btnRouletteLightning) {
+        this.dom.btnRouletteLightning.addEventListener('click', () => {
+          this.lightningEnabled = !this.lightningEnabled;
+          this.dom.btnRouletteLightning.classList.toggle('autovault-on', this.lightningEnabled);
+          this.dom.btnRouletteLightning.textContent = `⚡ Relámpago: ${this.lightningEnabled ? 'SÍ' : 'NO'}`;
+          if (!this.lightningEnabled) this.clearLightningMarks();
+          App.Audio.playChipPlace();
+        });
+      }
+      if (this.dom.btnMpRefreshPublic) {
+        this.dom.btnMpRefreshPublic.addEventListener('click', () => this.loadPublicRooms());
+      }
       if (this.dom.btnOpenMp) {
         this.dom.btnOpenMp.addEventListener('click', () => this.openMultiplayerModal());
         this.dom.btnCloseMp.addEventListener('click', () => this.closeMultiplayerModal());
@@ -734,7 +796,8 @@
             };
             const roomState = await this.mp.createRoom(this.selectedMpMode, name, this.state.balance, meta);
             this.closeMultiplayerModal();
-            this.switchView(roomState.mode === 'roulette' ? 'roulette' : 'poker');
+            const v = roomState.mode === 'roulette' ? 'roulette' : roomState.mode === 'blackjack' ? 'blackjack' : 'poker';
+            this.switchView(v);
           } catch (err) {
             this.setMpError(err.message);
           }
@@ -765,7 +828,8 @@
             };
             const roomState = await this.mp.joinRoom(code, name, this.state.balance, meta);
             this.closeMultiplayerModal();
-            this.switchView(roomState.mode === 'roulette' ? 'roulette' : 'poker');
+            const v = roomState.mode === 'roulette' ? 'roulette' : roomState.mode === 'blackjack' ? 'blackjack' : 'poker';
+            this.switchView(v);
           } catch (err) {
             this.setMpError(err.message);
           }
@@ -795,6 +859,44 @@
       }
       this.updateMpFourColorButton();
       if (this.dom.mpModal) this.dom.mpModal.classList.remove('hidden');
+      this.loadPublicRooms();
+    }
+
+    async loadPublicRooms() {
+      const box = this.dom.mpPublicList;
+      if (!box) return;
+      box.textContent = 'Buscando salas abiertas...';
+      try {
+        const res = await fetch('/api/rooms/public', { cache: 'no-store' });
+        if (!res.ok) throw new Error('err');
+        const data = await res.json();
+        const list = Array.isArray(data.rooms) ? data.rooms : [];
+        if (list.length === 0) {
+          box.innerHTML = '<span class="mp-public-empty">No hay salas públicas abiertas ahora. ¡Crea una!</span>';
+          return;
+        }
+        box.innerHTML = list.map((r) => {
+          const safeHost = String(r.hostName || 'Anfitrión').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const lbl = this.mp ? this.mp.getModeLabel(r.mode) : r.mode;
+          return `
+            <div class="mp-public-item">
+              <div>
+                <strong>${lbl}</strong>
+                <small>Anfitrión: ${safeHost} • ${r.players}/${r.maxPlayers} • Código: <code>${r.code}</code></small>
+              </div>
+              <button class="btn btn-gold" data-public-join="${r.code}" type="button">Entrar</button>
+            </div>
+          `;
+        }).join('');
+        box.querySelectorAll('[data-public-join]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (this.dom.mpJoinCode) this.dom.mpJoinCode.value = btn.dataset.publicJoin;
+            if (this.dom.btnMpJoin) this.dom.btnMpJoin.click();
+          });
+        });
+      } catch (_) {
+        box.innerHTML = '<span class="mp-public-empty">Conecta al servidor para ver salas abiertas.</span>';
+      }
     }
 
     closeMultiplayerModal() {
@@ -828,6 +930,7 @@
       this.lastRemoteRoomCode = null;
       if (this.dom.mpRoomBanner) this.dom.mpRoomBanner.classList.add('hidden');
       this.poker.setRemoteRoom(null, null);
+      if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
       this.croupier.setState('betting', 'Has vuelto al modo individual. ¡Coloca tus fichas!');
     }
 
@@ -889,10 +992,15 @@
           .join('');
       }
 
-      if (['poker-1v1', 'poker-2v2', 'poker-5p'].includes(roomState.mode)) {
+      if (['poker-1v1', 'poker-2v2', 'poker-5p', 'poker-sng'].includes(roomState.mode)) {
+        if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
         this.poker.setRemoteRoom(roomState, this.mp);
+      } else if (roomState.mode === 'blackjack') {
+        this.poker.setRemoteRoom(null, null);
+        if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(roomState, this.mp);
       } else if (roomState.mode === 'roulette') {
         this.poker.setRemoteRoom(null, null);
+        if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
         const rState = roomState.roulette;
         if (rState.statusMsg && !this.wheel.isBusy()) {
           this.croupier.setState('betting', rState.statusMsg);
@@ -925,6 +1033,7 @@
       this.dom.viewRoulette.classList.toggle('hidden', viewName !== 'roulette');
       this.dom.viewPoker.classList.toggle('hidden', viewName !== 'poker');
       if (this.dom.viewBlackjack) this.dom.viewBlackjack.classList.toggle('hidden', viewName !== 'blackjack');
+      if (this.dom.viewSlots) this.dom.viewSlots.classList.toggle('hidden', viewName !== 'slots');
 
       if (viewName === 'roulette') {
         this.table.repositionHotspots();
@@ -933,6 +1042,8 @@
         if (userStackEl) userStackEl.textContent = formatEuro(this.state.balance);
       } else if (viewName === 'blackjack' && this.blackjack) {
         this.blackjack.render();
+      } else if (viewName === 'slots' && this.slots) {
+        this.slots.render();
       }
     }
 
@@ -1298,6 +1409,7 @@
       this.dom.resultBanner.classList.add('hidden');
       this.table.clearWinningMark();
       this.setRemoveMode(false);
+      if (this.lightningEnabled && this.lightningMap.size === 0) this.rollLightningNumbers();
       App.Audio.playSpinLaunch();
 
       this.wheel.spin({
@@ -1340,10 +1452,99 @@
       }
     }
 
+    clearLightningMarks() {
+      this.lightningMap.clear();
+      if (!this.dom.bettingTable) return;
+      this.dom.bettingTable.querySelectorAll('.lightning-spot, .fire-hot-spot').forEach((el) => {
+        el.classList.remove('lightning-spot', 'fire-hot-spot');
+        const b = el.querySelector('.lightning-mult-tag');
+        if (b) b.remove();
+      });
+    }
+
+    applyLightningMap(entries) {
+      this.clearLightningMarks();
+      if (!this.lightningEnabled || !this.table || !this.table.spots || !Array.isArray(entries)) return;
+      entries.forEach(([num, mult]) => {
+        const isFire = mult >= 250;
+        this.lightningMap.set(num, mult);
+        const spot = this.table.spots.get(`straight-${num}`);
+        const spotEl = spot ? spot.element : null;
+        if (spotEl) {
+          spotEl.classList.add(isFire ? 'fire-hot-spot' : 'lightning-spot');
+          const tag = document.createElement('span');
+          tag.className = `lightning-mult-tag ${isFire ? 'is-fire' : ''}`;
+          tag.textContent = `${isFire ? '🔥' : '⚡'}x${mult}`;
+          spotEl.appendChild(tag);
+        }
+      });
+    }
+
+    restoreOrRollLightningNumbers() {
+      if (Array.isArray(this.state.lightningNumbers) && this.state.lightningNumbers.length > 0) {
+        this.applyLightningMap(this.state.lightningNumbers);
+      } else {
+        this.rollLightningNumbers();
+      }
+    }
+
+    rollLightningNumbers() {
+      this.clearLightningMarks();
+      if (!this.lightningEnabled || !this.table || !this.table.spots) return;
+      const count = 3 + cryptoRandomInt(2); // 3 a 4 números especiales por tirada
+      const fireMults = [250, 500];
+      const allMults = [50, 100, 250, 500];
+      const chosen = [];
+      const used = new Set();
+      while (chosen.length < count) {
+        const n = 1 + cryptoRandomInt(36);
+        if (!used.has(n)) {
+          used.add(n);
+          chosen.push(n);
+        }
+      }
+      const entries = chosen.map((num, idx) => {
+        // Garantizar al menos 2 números en llamas (x250 / x500) en cada ronda
+        const mult = idx < 2 ? fireMults[cryptoRandomInt(fireMults.length)] : allMults[cryptoRandomInt(allMults.length)];
+        return [num, mult];
+      });
+      this.state.lightningNumbers = entries;
+      this.saveState();
+      this.applyLightningMap(entries);
+    }
+
+    startAutoRouletteClock() {
+      if (this.autoRouletteTimer) clearInterval(this.autoRouletteTimer);
+      this.autoRouletteTimer = setInterval(() => {
+        if (this.activeView !== 'roulette' || !this.wheel || this.wheel.isBusy()) return;
+        if (this.mp && this.mp.isActive()) return;
+        this.autoSpinSec = Math.max(0, (this.autoSpinSec ?? 20) - 1);
+        if (this.dom.wheelStatusText && this.autoSpinSec > 0) {
+          this.dom.wheelStatusText.textContent = `Próxima tirada en ${this.autoSpinSec}s • ¡Hagan sus apuestas!`;
+        }
+        if (this.autoSpinSec <= 0) {
+          this.autoSpinSec = 20;
+          this.spin();
+        }
+      }, 1000);
+    }
+
     handleSpinComplete(winningNumber, totalBet, isRemoteSync = false) {
-      const payout = this.table.calculatePayout(winningNumber);
+      let payout = this.table.calculatePayout(winningNumber);
+      let lightningHitMult = 0;
+      if (!isRemoteSync && this.lightningEnabled && this.lightningMap.has(winningNumber)) {
+        const straightSpot = this.table.spots.get(`straight-${winningNumber}`);
+        if (straightSpot && straightSpot.amount > 0) {
+          lightningHitMult = this.lightningMap.get(winningNumber);
+          payout = (payout - straightSpot.amount * 36) + (straightSpot.amount * lightningHitMult);
+        }
+      }
       const netProfit = payout - totalBet;
       let vaultedGain = 0;
+
+      if (totalBet > 0) {
+        this.recordGameStat(payout > 0, payout, totalBet);
+      }
 
       if (payout > 0 && !isRemoteSync) {
         if (this.state.autoVaultRoulette && netProfit > 0) {
@@ -1374,6 +1575,10 @@
       this.dom.resultBadge.className = `result-number-badge ${color}`;
       this.dom.resultBadge.textContent = String(winningNumber);
       this.dom.resultMeta.textContent = `${colorLabel} • ${parity}`;
+      this.autoSpinSec = 20;
+      if (this.lightningEnabled) {
+        setTimeout(() => this.rollLightningNumbers(), 900);
+      }
 
       if (totalBet === 0) {
         this.dom.resultPayout.className = 'result-payout loss';
@@ -1561,12 +1766,48 @@
       this.dom.btnMpFourColor.textContent = `♠♥♦♣ Baraja 4 colores (para la sala): ${fc ? 'SÍ' : 'NO'}`;
     }
 
+    getVipTier(xp) {
+      if (xp >= 5000) return { label: '👑 Leyenda VIP', min: 5000 };
+      if (xp >= 1800) return { label: '💎 Diamante', min: 1800 };
+      if (xp >= 600) return { label: '🥇 Oro', min: 600 };
+      if (xp >= 150) return { label: '🥈 Plata', min: 150 };
+      return { label: '🥉 Bronce', min: 0 };
+    }
+
+    recordGameStat(won, prize, staked) {
+      if (!this.state.stats) {
+        this.state.stats = { handsPlayed: 0, handsWon: 0, biggestWin: 0, xp: 0 };
+      }
+      this.state.stats.handsPlayed++;
+      if (won) this.state.stats.handsWon++;
+      if (prize > (this.state.stats.biggestWin || 0)) this.state.stats.biggestWin = Math.round(prize);
+      this.state.stats.xp = (this.state.stats.xp || 0) + Math.max(5, Math.round((staked || 20) / 10));
+      this.saveState();
+    }
+
+    updateProfileStatsUI() {
+      const st = this.state.stats || { handsPlayed: 0, handsWon: 0, biggestWin: 0, xp: 0 };
+      const tier = this.getVipTier(st.xp || 0);
+      if (this.dom.profileVipBadge) {
+        this.dom.profileVipBadge.textContent = `${tier.label} • ${st.xp || 0} XP`;
+      }
+      if (this.dom.profileStatsGrid) {
+        const winRate = st.handsPlayed > 0 ? Math.round((st.handsWon / st.handsPlayed) * 100) : 0;
+        this.dom.profileStatsGrid.innerHTML = `
+          <div class="stat-box"><span class="stat-label">Partidas</span><strong class="stat-value">${st.handsPlayed}</strong></div>
+          <div class="stat-box"><span class="stat-label">Victorias</span><strong class="stat-value emerald">${st.handsWon} (${winRate}%)</strong></div>
+          <div class="stat-box"><span class="stat-label">Mayor premio</span><strong class="stat-value gold">${formatEuro(st.biggestWin || 0)}</strong></div>
+        `;
+      }
+    }
+
     openProfileModal() {
       this.draftAvatarImg = this.state.playerAvatarImg || '';
       if (this.dom.profileNameInput) {
         this.dom.profileNameInput.value = this.state.playerName || 'Jugador 1';
       }
       this.renderProfilePreview();
+      this.updateProfileStatsUI();
       if (this.dom.profileModal) {
         this.dom.profileModal.classList.remove('hidden');
         if (this.dom.profileNameInput) {
@@ -1691,10 +1932,37 @@
               return;
             }
           }
-          this.auth = null;
-          saveAuthSession(null);
+          // Si el servidor se reinició (ej. Render Free), restaurar en silencio desde el respaldo local
+          const localAll = loadLocalAccounts();
+          const localAcc = localAll[this.auth.username.toLowerCase()];
+          if (localAcc && localAcc.password) {
+            const regRes = await fetch('/api/account/register', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                username: localAcc.username,
+                password: localAcc.password,
+                displayName: localAcc.displayName,
+                avatarImg: localAcc.avatarImg,
+                autoVaultPoker: localAcc.autoVaultPoker,
+                autoVaultRoulette: localAcc.autoVaultRoulette
+              })
+            });
+            if (regRes.ok) {
+              const regData = await regRes.json();
+              this.auth = { username: regData.account.username, token: regData.token };
+              saveAuthSession(this.auth);
+              this.state.balance = localAcc.balance;
+              this.state.vault = localAcc.vault;
+              await this.syncAccountNow();
+            }
+          }
           this.updateAccountBadgeUI();
-        } catch (_) {}
+          return;
+        } catch (_) {
+          this.updateAccountBadgeUI();
+          return;
+        }
       }
 
       if (!this.auth) {
@@ -1825,12 +2093,52 @@
         });
         const data = await res.json();
         if (!res.ok) {
+          if (this.authMode === 'login') {
+            const localAll = loadLocalAccounts();
+            const localAcc = localAll[username.toLowerCase()];
+            if (localAcc && localAcc.password === password) {
+              const regRes = await fetch('/api/account/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  username: localAcc.username,
+                  password: localAcc.password,
+                  displayName: localAcc.displayName,
+                  avatarImg: localAcc.avatarImg,
+                  autoVaultPoker: localAcc.autoVaultPoker,
+                  autoVaultRoulette: localAcc.autoVaultRoulette
+                })
+              });
+              if (regRes.ok) {
+                const regData = await regRes.json();
+                this.auth = { username: regData.account.username, token: regData.token };
+                saveAuthSession(this.auth);
+                this.applyAccountSnapshot({
+                  ...regData.account,
+                  displayName: localAcc.displayName,
+                  avatarImg: localAcc.avatarImg,
+                  balance: localAcc.balance,
+                  vault: localAcc.vault,
+                  bonusClaimsUsed: localAcc.bonusClaimsUsed,
+                  bonusClaimDate: localAcc.bonusClaimDate,
+                  lastBonusClaimAt: localAcc.lastBonusClaimAt,
+                  autoVaultPoker: localAcc.autoVaultPoker,
+                  autoVaultRoulette: localAcc.autoVaultRoulette
+                });
+                await this.syncAccountNow();
+                App.Audio.playCashier();
+                this.closeAuthModal();
+                return;
+              }
+            }
+          }
           this.setAuthError(data.error || 'No se pudo completar la operación.');
           return;
         }
         this.auth = { username: data.account.username, token: data.token };
         saveAuthSession(this.auth);
         this.applyAccountSnapshot(data.account);
+        saveLocalAccountRecord(data.account.username, password, this.state);
         App.Audio.playCashier();
         this.closeAuthModal();
       } catch (_) {

@@ -7,7 +7,9 @@
     'poker-1v1': 'Póker 1 vs 1',
     'poker-2v2': 'Póker 2 vs 2 (Equipos)',
     'poker-5p': 'Póker hasta 5 jugadores',
-    roulette: 'Ruleta Compartida'
+    'poker-sng': 'Sit & Go Multijugador',
+    roulette: 'Ruleta Compartida',
+    blackjack: 'Blackjack 21 Multijugador'
   };
 
   const MP_SESSION_KEY = 'casino_royale_mp_session_v1';

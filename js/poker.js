@@ -1918,7 +1918,10 @@
           : betSide === 'right'
             ? 'wrap-rival wrap-side-right'
             : 'wrap-rival';
-      const editAttr = isHumanViewer ? 'data-edit-profile="1" title="Haz clic para editar tu nombre o foto de perfil"' : '';
+      const editAttr = isHumanViewer
+        ? 'data-edit-profile="1" title="Haz clic para editar tu nombre o foto de perfil"'
+        : (this.remoteRoom ? `data-gift-to="${seat.id}" data-gift-name="${displayName}" title="Haz clic en el perfil de ${displayName} para regalarle fichas"` : '');
+      const profileCls = isHumanViewer ? 'editable-profile-trigger' : (this.remoteRoom ? 'clickable-profile' : '');
 
       return `
         <div class="poker-seat-wrap ${sideClass}">
@@ -1927,7 +1930,7 @@
             ${hasCards || awardBadge ? `<div class="seat-cards ps-fanned-cards">${cardsHtml}${awardBadge}</div>` : ''}
             <div class="ps-pod-plate">
               <div class="seat-header">
-                <span class="seat-name ${isHumanViewer ? 'editable-profile-trigger' : ''}" ${editAttr}>
+                <span class="seat-name ${profileCls}" ${editAttr}>
                   <span class="seat-avatar ${isHumanViewer ? 'user' : ''} ${avatarExtraCls}">${avatarInner}</span>
                   <span class="seat-name-wrap">
                     <span class="seat-name-text">${displayName}</span>
@@ -2411,13 +2414,7 @@
           e.stopPropagation();
           const toId = btn.dataset.giftTo;
           const toName = btn.dataset.giftName || 'Jugador';
-          const raw = global.prompt(`¿Cuántas fichas (€) quieres enviar a ${toName}?`, '500');
-          if (!raw) return;
-          const amt = Math.floor(Number(raw));
-          if (!Number.isFinite(amt) || amt <= 0) return;
-          if (this.mpClient) {
-            this.mpClient.sendAction('send_chips', { toPlayerId: toId, amount: amt });
-          }
+          this.openGiftChipsModal(toId, toName);
         });
       });
 
@@ -2438,7 +2435,77 @@
       this.dealer.attachCanvas(document.getElementById('poker-dealer-canvas'));
       this.triggerChipAnimations();
     }
+
+    openGiftChipsModal(toId, toName) {
+      if (!this.mpClient || !toId) return;
+      App.openGiftChipsModal(this.mpClient, toId, toName, this.wallet ? this.wallet.getBalance() : 0);
+    }
   }
+
+  App.openGiftChipsModal = function openGiftChipsModal(mpClient, toId, toName, myBalance) {
+    if (!mpClient || !toId) return;
+    const old = document.getElementById('gift-chips-modal');
+    if (old) old.remove();
+
+    const maxBal = Math.max(0, Math.floor(Number(myBalance) || 0));
+    const safeName = String(toName || 'Jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const modal = document.createElement('div');
+    modal.id = 'gift-chips-modal';
+    modal.className = 'modal-backdrop';
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width:400px;">
+        <div class="modal-header">
+          <div>
+            <h2>🎁 Regalar fichas</h2>
+            <p class="modal-sub">Enviar fichas de tu saldo a <strong>${safeName}</strong></p>
+          </div>
+          <button id="gift-modal-close" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="modal-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;">
+            <span>Tu saldo disponible:</span>
+            <strong class="gold">${formatEuro(maxBal)}</strong>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            ${[100, 500, 1000, 5000].map((v) => `<button class="btn btn-subtle gift-quick-btn" data-gift-amt="${v}" type="button" ${maxBal < v ? 'disabled' : ''}>${formatEuro(v)}</button>`).join('')}
+          </div>
+          <input id="gift-amt-input" class="mp-code-input" type="number" min="1" max="${maxBal}" value="${Math.min(500, maxBal)}" placeholder="Cantidad (€)" />
+          <p id="gift-modal-err" class="auth-error hidden" style="margin-top:8px;"></p>
+          <div style="display:flex;gap:10px;margin-top:14px;">
+            <button id="gift-modal-send" class="btn btn-gold" style="flex:1;" type="button" ${maxBal < 1 ? 'disabled' : ''}>🎁 Enviar fichas</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const inputEl = document.getElementById('gift-amt-input');
+    const errEl = document.getElementById('gift-modal-err');
+    const close = () => modal.remove();
+    document.getElementById('gift-modal-close').addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    modal.querySelectorAll('.gift-quick-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (inputEl) inputEl.value = btn.dataset.giftAmt;
+      });
+    });
+
+    document.getElementById('gift-modal-send').addEventListener('click', () => {
+      const amt = Math.floor(Number(inputEl ? inputEl.value : 0));
+      if (!Number.isFinite(amt) || amt <= 0) {
+        if (errEl) { errEl.textContent = 'Introduce una cantidad válida.'; errEl.classList.remove('hidden'); }
+        return;
+      }
+      if (amt > maxBal) {
+        if (errEl) { errEl.textContent = `No puedes regalar más de tu saldo (${formatEuro(maxBal)}).`; errEl.classList.remove('hidden'); }
+        return;
+      }
+      mpClient.sendAction('send_chips', { toPlayerId: toId, amount: amt });
+      App.Audio.playChipToss(3);
+      close();
+    });
+  };
 
   App.PokerGame = PokerGame;
 })(window);

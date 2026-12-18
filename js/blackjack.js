@@ -64,7 +64,38 @@
       this.statusMsg = 'Elige tu apuesta y pulsa "Repartir 21".';
       this.dealer = App.PokerDealer ? new App.PokerDealer() : null;
       this.dealerSpeech = '¡Bienvenidos a Blackjack 21! El Blackjack paga 3:2.';
+      this.remoteRoom = null;
+      this.mpClient = null;
+      this.lastRemoteSig = '';
+      this.lastRemoteCardTotal = 0;
       this.render();
+    }
+
+    setRemoteRoom(roomState, mpClient) {
+      if (!roomState || roomState.mode !== 'blackjack') {
+        const had = Boolean(this.remoteRoom);
+        this.remoteRoom = null;
+        this.mpClient = null;
+        this.lastRemoteSig = '';
+        this.lastRemoteCardTotal = 0;
+        if (had) this.render();
+        return;
+      }
+      this.remoteRoom = roomState;
+      this.mpClient = mpClient;
+      const bj = roomState.blackjack || {};
+      const cardTotal = (bj.dealerCards ? bj.dealerCards.length : 0) +
+        (roomState.players || []).reduce((s, p) => s + (p.bjCards ? p.bjCards.length : 0), 0);
+      if (cardTotal > this.lastRemoteCardTotal && this.dealer) {
+        this.dealer.triggerDeal();
+        App.Audio.playCardFlip(1);
+      }
+      this.lastRemoteCardTotal = cardTotal;
+      const sig = JSON.stringify({ bj, p: (roomState.players || []).map((p) => [p.id, p.balance, p.bjBet, p.bjCards, p.bjDone, p.bjResult]) });
+      if (sig !== this.lastRemoteSig) {
+        this.lastRemoteSig = sig;
+        this.render();
+      }
     }
 
     drawCard() {
@@ -73,6 +104,11 @@
     }
 
     setBet(amount) {
+      if (this.remoteRoom && this.mpClient) {
+        App.Audio.playChipPlace();
+        this.mpClient.sendAction('bj_bet', { amount });
+        return;
+      }
       if (this.stage !== 'betting' && this.stage !== 'done') return;
       this.bet = Math.max(10, Math.min(this.wallet.getBalance(), Math.floor(amount)));
       App.Audio.playChipPlace();
@@ -80,6 +116,13 @@
     }
 
     deal() {
+      if (this.remoteRoom && this.mpClient) {
+        App.Audio.playCardDeal(4);
+        App.Audio.playChipToss(2);
+        if (this.dealer) this.dealer.triggerDeal();
+        this.mpClient.sendAction('bj_deal', {});
+        return;
+      }
       if (this.stage === 'playing' || this.stage === 'dealer') return;
       const bal = this.wallet.getBalance();
       if (bal < 10) {
@@ -111,6 +154,12 @@
     }
 
     hit() {
+      if (this.remoteRoom && this.mpClient) {
+        App.Audio.playCardFlip(1);
+        if (this.dealer) this.dealer.triggerDeal();
+        this.mpClient.sendAction('bj_hit', {});
+        return;
+      }
       if (this.stage !== 'playing') return;
       const hand = this.hands[this.activeHandIdx];
       hand.cards.push(this.drawCard());
@@ -127,6 +176,11 @@
     }
 
     stand() {
+      if (this.remoteRoom && this.mpClient) {
+        App.Audio.playCheckTap();
+        this.mpClient.sendAction('bj_stand', {});
+        return;
+      }
       if (this.stage !== 'playing') return;
       this.hands[this.activeHandIdx].done = true;
       App.Audio.playCheckTap();
@@ -134,6 +188,13 @@
     }
 
     doubleDown() {
+      if (this.remoteRoom && this.mpClient) {
+        App.Audio.playChipToss(3);
+        App.Audio.playCardFlip(1);
+        if (this.dealer) this.dealer.triggerDeal();
+        this.mpClient.sendAction('bj_double', {});
+        return;
+      }
       if (this.stage !== 'playing') return;
       const hand = this.hands[this.activeHandIdx];
       if (hand.cards.length !== 2 || this.wallet.getBalance() < hand.bet) return;
@@ -237,9 +298,9 @@
 
     renderCard(card, hidden = false, delayIdx = 0, isPlayer = false) {
       const clsAnim = isPlayer ? 'card-pickup-peek' : 'card-slide-board';
-      if (hidden) return `<div class="playing-card back ${clsAnim}" style="animation-delay:${delayIdx * 80}ms"><div class="card-back-pattern">✦</div></div>`;
+      if (!card || hidden || card === 'BACK') return `<div class="playing-card bj-card-lg back ${clsAnim}" style="animation-delay:${delayIdx * 70}ms"><div class="card-back-pattern">✦</div></div>`;
       return `
-        <div class="playing-card ${card.color} ${card.cls} ${clsAnim}" style="animation-delay:${delayIdx * 80}ms">
+        <div class="playing-card bj-card-lg ${card.color} ${card.cls} ${clsAnim}" style="animation-delay:${delayIdx * 70}ms">
           <span class="card-corner top-left">${card.label}<small>${card.suit}</small></span>
           <span class="card-center-suit">${card.suit}</span>
           <span class="card-corner bottom-right">${card.label}<small>${card.suit}</small></span>
@@ -248,22 +309,82 @@
     }
 
     render() {
-      const dScore = this.stage === 'playing' ? this.dealerCards[0].val : scoreHand(this.dealerCards);
-      const curHand = this.hands[this.activeHandIdx];
-      const canDouble = this.stage === 'playing' && curHand && curHand.cards.length === 2 && this.wallet.getBalance() >= curHand.bet;
-      const canSplit = this.stage === 'playing' && this.hands.length === 1 && curHand && curHand.cards.length === 2 && curHand.cards[0].val === curHand.cards[1].val && this.wallet.getBalance() >= curHand.bet;
-      const betDiscs = this.bet >= 1000 ? ['tier-1000', 'tier-500', 'tier-100'] : this.bet >= 250 ? ['tier-500', 'tier-100', 'tier-25'] : ['tier-100', 'tier-25', 'tier-5'];
+      const isRemote = Boolean(this.remoteRoom && this.remoteRoom.blackjack);
+      const bj = isRemote ? this.remoteRoom.blackjack : null;
+      const stage = isRemote ? bj.stage : this.stage;
+      const dealerCards = isRemote ? (bj.dealerCards || []) : this.dealerCards;
+      const dScore = dealerCards.length
+        ? (stage === 'playing' ? scoreHand([dealerCards[0]].filter((c) => c && c !== 'BACK')) : scoreHand(dealerCards.filter((c) => c && c !== 'BACK')))
+        : 0;
+      const dealerSpeech = isRemote ? (bj.dealerSpeech || this.dealerSpeech) : this.dealerSpeech;
+      const statusMsg = isRemote ? (bj.statusMsg || this.statusMsg) : this.statusMsg;
+
+      const youRemote = isRemote ? this.remoteRoom.players.find((p) => p.id === this.remoteRoom.youId) : null;
+      const myBet = isRemote ? (youRemote ? (youRemote.bjBet || 100) : 100) : this.bet;
+      const isMyTurn = isRemote
+        ? (stage === 'playing' && this.remoteRoom.players[bj.turnIdx] && this.remoteRoom.players[bj.turnIdx].id === this.remoteRoom.youId && youRemote && !youRemote.bjDone)
+        : (stage === 'playing');
+
+      const curHand = !isRemote ? this.hands[this.activeHandIdx] : null;
+      const canDouble = isRemote
+        ? (isMyTurn && youRemote && youRemote.bjCards && youRemote.bjCards.length === 2 && youRemote.balance >= youRemote.bjBet)
+        : (stage === 'playing' && curHand && curHand.cards.length === 2 && this.wallet.getBalance() >= curHand.bet);
+      const canSplit = !isRemote && stage === 'playing' && this.hands.length === 1 && curHand && curHand.cards.length === 2 && curHand.cards[0].val === curHand.cards[1].val && this.wallet.getBalance() >= curHand.bet;
+      const betDiscs = myBet >= 1000 ? ['tier-1000', 'tier-500', 'tier-100'] : myBet >= 250 ? ['tier-500', 'tier-100', 'tier-25'] : ['tier-100', 'tier-25', 'tier-5'];
+
+      const handsHtml = isRemote
+        ? this.remoteRoom.players.map((p, idx) => {
+            const isTurn = stage === 'playing' && bj.turnIdx === idx;
+            const isYou = p.id === this.remoteRoom.youId;
+            const pCards = p.bjCards || [];
+            const pSc = pCards.length ? scoreHand(pCards) : 0;
+            const safeName = String(p.name || 'Jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `
+              <div class="bj-hand-box ${isTurn ? 'active' : ''} ${isYou ? 'is-you-box' : ''}">
+                <div class="bj-mp-seat-head ${!isYou ? 'clickable-profile' : ''}" ${!isYou ? `data-bj-gift-to="${p.id}" data-bj-gift-name="${safeName}" title="Haz clic para regalar fichas a ${safeName}"` : ''}>
+                  <span class="bj-mp-name">${safeName}${isYou ? ' (Tú)' : ' 🎁'}</span>
+                  <span class="bj-mp-bal">${formatEuro(p.balance || 0)}</span>
+                </div>
+                <div class="bj-bet-circle">
+                  <span class="felt-chip-tower">${betDiscs.map((cls) => `<span class="felt-chip-disc ${cls}"></span>`).join('')}</span>
+                  <strong>${formatEuro(p.bjBet || 100)}</strong>
+                </div>
+                <div class="bj-cards-row">
+                  ${pCards.length ? pCards.map((c, ci) => this.renderCard(c, false, ci, isYou)).join('') : '<div class="playing-card bj-card-lg placeholder"></div><div class="playing-card bj-card-lg placeholder"></div>'}
+                </div>
+                <span class="bj-zone-label bj-score-pill ${pSc === 21 ? 'is-21' : pSc > 21 ? 'is-bust' : ''}">${isYou ? 'TU MANO' : safeName}: <strong>${pSc}</strong> ${p.bjResult ? `• ${p.bjResult}` : ''}</span>
+              </div>
+            `;
+          }).join('')
+        : this.hands.map((h, idx) => {
+            const sc = h.cards.length ? scoreHand(h.cards) : 0;
+            return `
+              <div class="bj-hand-box ${stage === 'playing' && idx === this.activeHandIdx ? 'active' : ''}">
+                <div class="bj-bet-circle">
+                  <span class="felt-chip-tower">
+                    ${betDiscs.map((cls) => `<span class="felt-chip-disc ${cls}"></span>`).join('')}
+                  </span>
+                  <strong>${formatEuro(stage === 'playing' ? h.bet : this.bet)}</strong>
+                </div>
+                <div class="bj-cards-row">
+                  ${h.cards.length ? h.cards.map((c, ci) => this.renderCard(c, false, ci, true)).join('') : '<div class="playing-card bj-card-lg placeholder"></div><div class="playing-card bj-card-lg placeholder"></div>'}
+                </div>
+                <span class="bj-zone-label bj-score-pill ${sc === 21 ? 'is-21' : sc > 21 ? 'is-bust' : ''}">TU MANO: <strong>${sc}</strong> ${h.result ? `• ${h.result}` : ''}</span>
+              </div>
+            `;
+          }).join('');
 
       this.container.innerHTML = `
         <section class="panel bj-panel">
           <div class="stage-header">
             <div class="studio-tag">
               <span class="live-dot small"></span>
-              <span>BLACKJACK 21 • MESA VIP</span>
+              <span>${isRemote ? `BLACKJACK 21 MULTIJUGADOR • SALA ${this.remoteRoom.code}` : 'BLACKJACK 21 • MESA VIP'}</span>
               <span class="phase-badge phase-betting">Blackjack paga 3:2</span>
             </div>
             <div class="wheel-meta-right">
-              <span class="wheel-title">Apuesta actual: <strong class="gold">${formatEuro(this.bet)}</strong></span>
+              <button id="bj-vault-btn" class="btn btn-gold-outline" type="button" title="Añadir dinero desde tu Bóveda">🏦 Añadir desde Bóveda</button>
+              <span class="wheel-title">Apuesta actual: <strong class="gold">${formatEuro(myBet)}</strong></span>
             </div>
           </div>
 
@@ -271,60 +392,47 @@
             <div class="bj-table-rim">
               <div class="bj-felt">
                 <div class="bj-top-dealer-row">
-                  <div class="poker-dealer-station">
+                  <div class="poker-dealer-station bj-dealer-station-lg">
                     <div class="poker-dealer-frame">
-                      <canvas id="bj-dealer-canvas" width="290" height="190"></canvas>
+                      <canvas id="bj-dealer-canvas" width="350" height="225"></canvas>
                       <div class="poker-deck-shoe" title="Sabot de 4 barajas">
                         <div class="shoe-stack"><span>✦</span></div>
                         <small>Sabot</small>
                       </div>
                     </div>
-                    <div class="poker-dealer-bubble">${this.dealerSpeech}</div>
+                    <div class="poker-dealer-bubble">${dealerSpeech}</div>
                   </div>
 
                   <div class="bj-dealer-zone">
-                    <span class="bj-zone-label">MANO DEL CRUPIER (${this.dealerCards.length ? dScore : 0})</span>
+                    <span class="bj-zone-label bj-score-pill ${dScore > 21 ? 'is-bust' : ''}">MANO DEL CRUPIER: <strong>${dealerCards.length ? dScore : 0}</strong></span>
                     <div class="bj-cards-row">
-                      ${this.dealerCards.length ? this.dealerCards.map((c, i) => this.renderCard(c, this.stage === 'playing' && i === 1, i)).join('') : '<div class="playing-card placeholder"></div><div class="playing-card placeholder"></div>'}
+                      ${dealerCards.length ? dealerCards.map((c, i) => this.renderCard(c, !isRemote && stage === 'playing' && i === 1, i)).join('') : '<div class="playing-card bj-card-lg placeholder"></div><div class="playing-card bj-card-lg placeholder"></div>'}
                     </div>
                   </div>
                 </div>
 
                 <div class="bj-arc-banner">BLACKJACK PAGA 3 A 2 &nbsp;•&nbsp; EL CRUPIER SE PLANTA EN 17</div>
 
-                <div class="poker-status-banner">${this.statusMsg}</div>
+                <div class="poker-status-banner">${statusMsg}</div>
 
-                <div class="bj-player-hands">
-                  ${this.hands.map((h, idx) => `
-                    <div class="bj-hand-box ${this.stage === 'playing' && idx === this.activeHandIdx ? 'active' : ''}">
-                      <div class="bj-bet-circle">
-                        <span class="felt-chip-tower">
-                          ${betDiscs.map((cls) => `<span class="felt-chip-disc ${cls}"></span>`).join('')}
-                        </span>
-                        <strong>${formatEuro(this.stage === 'playing' ? h.bet : this.bet)}</strong>
-                      </div>
-                      <div class="bj-cards-row">
-                        ${h.cards.length ? h.cards.map((c, ci) => this.renderCard(c, false, ci, true)).join('') : '<div class="playing-card placeholder"></div><div class="playing-card placeholder"></div>'}
-                      </div>
-                      <span class="bj-zone-label">TU MANO (${h.cards.length ? scoreHand(h.cards) : 0}) ${h.result ? `• ${h.result}` : ''}</span>
-                    </div>
-                  `).join('')}
+                <div class="bj-player-hands ${isRemote ? 'is-mp' : ''}">
+                  ${handsHtml}
                 </div>
 
                 <div class="bj-controls">
                   ${
-                    this.stage === 'playing'
+                    stage === 'playing'
                       ? `
-                        <button id="bj-hit" class="btn btn-gold" type="button">🃏 Pedir carta</button>
-                        <button id="bj-stand" class="btn btn-subtle" type="button">✋ Plantarse</button>
-                        <button id="bj-double" class="btn btn-gold-outline" type="button" ${!canDouble ? 'disabled' : ''}>⚡ Doblar (x2)</button>
-                        <button id="bj-split" class="btn btn-gold-outline" type="button" ${!canSplit ? 'disabled' : ''}>✂️ Dividir</button>
+                        <button id="bj-hit" class="btn btn-gold bj-act-btn" type="button" ${!isMyTurn ? 'disabled' : ''}>🃏 Pedir carta</button>
+                        <button id="bj-stand" class="btn btn-subtle bj-act-btn" type="button" ${!isMyTurn ? 'disabled' : ''}>✋ Plantarse</button>
+                        <button id="bj-double" class="btn btn-gold-outline bj-act-btn" type="button" ${!canDouble ? 'disabled' : ''}>⚡ Doblar (x2)</button>
+                        ${!isRemote ? `<button id="bj-split" class="btn btn-gold-outline bj-act-btn" type="button" ${!canSplit ? 'disabled' : ''}>✂️ Dividir</button>` : ''}
                       `
                       : `
                         <div class="bj-bet-chips">
-                          ${[10, 50, 250, 1000, 5000].map((v) => `<button class="btn btn-subtle bj-chip-btn ${this.bet === v ? 'active' : ''}" data-bj-bet="${v}" type="button">${formatEuro(v)}</button>`).join('')}
+                          ${[10, 50, 250, 1000, 5000].map((v) => `<button class="btn btn-subtle bj-chip-btn ${myBet === v ? 'active' : ''}" data-bj-bet="${v}" type="button">${formatEuro(v)}</button>`).join('')}
                         </div>
-                        <button id="bj-deal" class="btn btn-spin" type="button">🃏 Repartir 21 (${formatEuro(this.bet)})</button>
+                        <button id="bj-deal" class="btn btn-spin bj-deal-lg" type="button">🃏 Repartir 21 (${formatEuro(myBet)})</button>
                       `
                   }
                 </div>
@@ -338,6 +446,11 @@
         this.dealer.attachCanvas(document.getElementById('bj-dealer-canvas'));
       }
 
+      const vaultBtn = document.getElementById('bj-vault-btn');
+      if (vaultBtn) vaultBtn.addEventListener('click', () => {
+        const cashier = document.getElementById('btn-cashier');
+        if (cashier) cashier.click();
+      });
       const dealBtn = document.getElementById('bj-deal');
       if (dealBtn) dealBtn.addEventListener('click', () => this.deal());
       const hitBtn = document.getElementById('bj-hit');
@@ -350,6 +463,13 @@
       if (splitBtn) splitBtn.addEventListener('click', () => this.split());
       this.container.querySelectorAll('[data-bj-bet]').forEach((b) => {
         b.addEventListener('click', () => this.setBet(Number(b.dataset.bjBet)));
+      });
+      this.container.querySelectorAll('[data-bj-gift-to]').forEach((el) => {
+        el.addEventListener('click', () => {
+          if (App.openGiftChipsModal && this.mpClient) {
+            App.openGiftChipsModal(this.mpClient, el.dataset.bjGiftTo, el.dataset.bjGiftName, this.wallet ? this.wallet.getBalance() : 0);
+          }
+        });
       });
     }
   }
