@@ -496,6 +496,233 @@
       osc.start(t);
       osc.stop(t + 0.15);
     }
+
+    playCustomAudioFile(file) {
+      if (!file) return false;
+      this.stopAmbientMusic();
+      if (!this.customAudio) {
+        this.customAudio = new Audio();
+        this.customAudio.loop = true;
+        this.customAudio.volume = 0.28;
+      }
+      if (this.customAudioUrl) {
+        try { URL.revokeObjectURL(this.customAudioUrl); } catch (_) {}
+      }
+      this.customAudioUrl = URL.createObjectURL(file);
+      this.customAudio.src = this.customAudioUrl;
+      this.musicTrack = 'custom_file';
+      this.musicOn = true;
+      this.customAudio.play().catch(() => {});
+      return true;
+    }
+
+    setMusicTrack(trackId) {
+      this.musicTrack = trackId || 'lounge';
+      if (this.musicTrack === 'off') {
+        this.musicOn = false;
+        this.stopAmbientMusic();
+        return false;
+      }
+      this.musicOn = true;
+      this.stopAmbientMusic();
+      this.startAmbientMusic();
+      return true;
+    }
+
+    toggleMusic() {
+      this.musicOn = !this.musicOn;
+      if (this.musicOn) {
+        if (!this.musicTrack || this.musicTrack === 'off') this.musicTrack = 'lounge';
+        this.startAmbientMusic();
+      } else {
+        this.stopAmbientMusic();
+      }
+      return this.musicOn;
+    }
+
+    startAmbientMusic() {
+      if (this.musicTimer) return;
+      const track = this.musicTrack || 'lounge';
+
+      if (track.startsWith('minecraft_')) {
+        // Melodías nostálgicas de piano y sintetizador suave inspiradas en los clásicos de Minecraft
+        const mcCatalog = {
+          minecraft_sweden: [
+            { pad: [220.00, 329.63], notes: [[440.00, 0.0], [493.88, 0.85], [554.37, 1.7], [440.00, 2.55]] },
+            { pad: [185.00, 277.18], notes: [[369.99, 0.0], [440.00, 0.9], [493.88, 1.8], [329.63, 2.7]] },
+            { pad: [146.83, 220.00], notes: [[293.66, 0.0], [369.99, 0.85], [440.00, 1.7], [554.37, 2.55]] },
+            { pad: [164.81, 246.94], notes: [[329.63, 0.0], [493.88, 0.95], [440.00, 1.9], [369.99, 2.8]] }
+          ],
+          minecraft_wethands: [
+            { pad: [220.00, 277.18], notes: [[440.00, 0.0], [554.37, 0.55], [659.25, 1.1], [493.88, 1.8], [440.00, 2.5]] },
+            { pad: [185.00, 220.00], notes: [[369.99, 0.0], [440.00, 0.55], [554.37, 1.1], [493.88, 1.8], [369.99, 2.5]] },
+            { pad: [146.83, 220.00], notes: [[293.66, 0.0], [369.99, 0.55], [440.00, 1.1], [554.37, 1.85], [440.00, 2.55]] },
+            { pad: [164.81, 246.94], notes: [[329.63, 0.0], [415.30, 0.6], [493.88, 1.2], [659.25, 1.95], [554.37, 2.6]] }
+          ],
+          minecraft_subwoofer: [
+            { pad: [196.00, 293.66], notes: [[587.33, 0.0], [523.25, 0.95], [493.88, 1.9], [392.00, 2.75]] },
+            { pad: [174.61, 261.63], notes: [[523.25, 0.0], [440.00, 0.95], [392.00, 1.9], [349.23, 2.75]] },
+            { pad: [146.83, 220.00], notes: [[440.00, 0.0], [392.00, 0.95], [349.23, 1.9], [329.63, 2.75]] },
+            { pad: [130.81, 196.00], notes: [[392.00, 0.0], [329.63, 0.95], [293.66, 1.9], [261.63, 2.75]] }
+          ],
+          minecraft_livingmice: [
+            { pad: [164.81, 246.94], notes: [[329.63, 0.0], [392.00, 0.85], [493.88, 1.75], [659.25, 2.6]] },
+            { pad: [130.81, 196.00], notes: [[261.63, 0.0], [329.63, 0.85], [392.00, 1.75], [523.25, 2.6]] },
+            { pad: [146.83, 220.00], notes: [[293.66, 0.0], [349.23, 0.85], [440.00, 1.75], [587.33, 2.6]] },
+            { pad: [196.00, 293.66], notes: [[392.00, 0.0], [493.88, 0.9], [587.33, 1.8], [493.88, 2.65]] }
+          ],
+          minecraft_haggstrom: [
+            { pad: [174.61, 261.63], notes: [[349.23, 0.0], [440.00, 0.6], [523.25, 1.2], [659.25, 1.8], [523.25, 2.5]] },
+            { pad: [196.00, 293.66], notes: [[392.00, 0.0], [493.88, 0.6], [587.33, 1.2], [698.46, 1.8], [587.33, 2.5]] },
+            { pad: [220.00, 329.63], notes: [[440.00, 0.0], [523.25, 0.6], [659.25, 1.2], [783.99, 1.8], [659.25, 2.5]] },
+            { pad: [164.81, 246.94], notes: [[329.63, 0.0], [440.00, 0.7], [493.88, 1.4], [523.25, 2.1], [440.00, 2.75]] }
+          ],
+          minecraft_aria: [
+            // Patrón rápido hipnótico estilo marimba/handpan en Do menor (C4-Eb4-G4-Bb4-D5-Eb5)
+            { pad: [130.81, 196.00], fast: true, notes: [[261.63, 0.0], [311.13, 0.19], [392.00, 0.38], [466.16, 0.57], [587.33, 0.76], [622.25, 0.95], [587.33, 1.14], [466.16, 1.33], [392.00, 1.52], [311.13, 1.71], [392.00, 1.90], [466.16, 2.09], [587.33, 2.28], [622.25, 2.47], [783.99, 2.66], [622.25, 2.85]] },
+            { pad: [155.56, 233.08], fast: true, notes: [[311.13, 0.0], [392.00, 0.19], [466.16, 0.38], [587.33, 0.57], [622.25, 0.76], [783.99, 0.95], [622.25, 1.14], [587.33, 1.33], [466.16, 1.52], [392.00, 1.71], [466.16, 1.90], [587.33, 2.09], [622.25, 2.28], [587.33, 2.47], [466.16, 2.66], [392.00, 2.85]] },
+            { pad: [103.83, 155.56], fast: true, notes: [[207.65, 0.0], [261.63, 0.19], [311.13, 0.38], [392.00, 0.57], [523.25, 0.76], [622.25, 0.95], [523.25, 1.14], [392.00, 1.33], [311.13, 1.52], [261.63, 1.71], [311.13, 1.90], [392.00, 2.09], [523.25, 2.28], [622.25, 2.47], [783.99, 2.66], [523.25, 2.85]] },
+            { pad: [116.54, 174.61], fast: true, notes: [[233.08, 0.0], [293.66, 0.19], [349.23, 0.38], [466.16, 0.57], [587.33, 0.76], [698.46, 0.95], [587.33, 1.14], [466.16, 1.33], [349.23, 1.52], [293.66, 1.71], [349.23, 1.90], [466.16, 2.09], [587.33, 2.28], [466.16, 2.47], [392.00, 2.66], [349.23, 2.85]] }
+          ]
+        };
+        const phrases = track === 'minecraft_mix'
+          ? Object.values(mcCatalog).flat()
+          : (mcCatalog[track] || mcCatalog.minecraft_sweden);
+        let step = 0;
+        const playPhrase = () => {
+          if (!this.musicOn) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const ph = phrases[step % phrases.length];
+          step++;
+
+          ph.pad.forEach((pFreq) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(pFreq, now);
+            g.gain.setValueAtTime(0.0004, now);
+            g.gain.linearRampToValueAtTime(0.014, now + 0.8);
+            g.gain.exponentialRampToValueAtTime(0.0004, now + 3.4);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(now);
+            osc.stop(now + 3.5);
+          });
+
+          ph.notes.forEach(([nFreq, offset]) => {
+            const t0 = now + offset;
+            const osc = ctx.createOscillator();
+            const filt = ctx.createBiquadFilter();
+            const g = ctx.createGain();
+            osc.type = ph.fast ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(nFreq, t0);
+            filt.type = 'lowpass';
+            filt.frequency.setValueAtTime(ph.fast ? 2600 : 1750, t0);
+            filt.frequency.exponentialRampToValueAtTime(650, t0 + (ph.fast ? 0.38 : 1.4));
+            g.gain.setValueAtTime(0.0005, t0);
+            g.gain.linearRampToValueAtTime(ph.fast ? 0.032 : 0.026, t0 + (ph.fast ? 0.01 : 0.03));
+            g.gain.exponentialRampToValueAtTime(0.0005, t0 + (ph.fast ? 0.45 : 1.65));
+            osc.connect(filt);
+            filt.connect(g);
+            g.connect(this.master);
+            osc.start(t0);
+            osc.stop(t0 + (ph.fast ? 0.5 : 1.7));
+          });
+        };
+        playPhrase();
+        this.musicTimer = setInterval(playPhrase, 3500);
+        return;
+      }
+
+      const bars = [
+        // Progresión 1: Velvet Casino Jazz
+        { bass: 130.81, chord: [261.63, 329.63, 392.00, 493.88], mel: [659.25, 587.33] },
+        { bass: 110.00, chord: [220.00, 261.63, 329.63, 392.00], mel: [523.25, 659.25] },
+        { bass: 146.83, chord: [293.66, 349.23, 440.00, 523.25], mel: [698.46, 659.25] },
+        { bass: 98.00,  chord: [246.94, 293.66, 349.23, 440.00], mel: [587.33, 493.88] },
+        // Progresión 2: Monte Carlo Bossa Lounge
+        { bass: 174.61, chord: [261.63, 349.23, 440.00, 523.25], mel: [659.25, 783.99] },
+        { bass: 164.81, chord: [246.94, 329.63, 392.00, 493.88], mel: [659.25, 587.33] },
+        { bass: 146.83, chord: [220.00, 261.63, 349.23, 440.00], mel: [523.25, 587.33] },
+        { bass: 196.00, chord: [246.94, 293.66, 392.00, 493.88], mel: [587.33, 523.25] },
+        // Progresión 3: Late Night VIP Chill
+        { bass: 116.54, chord: [233.08, 293.66, 349.23, 440.00], mel: [587.33, 698.46] },
+        { bass: 130.81, chord: [233.08, 261.63, 329.63, 392.00], mel: [659.25, 587.33] },
+        { bass: 174.61, chord: [261.63, 329.63, 440.00, 523.25], mel: [698.46, 659.25] },
+        { bass: 196.00, chord: [246.94, 293.66, 349.23, 493.88], mel: [587.33, 493.88] }
+      ];
+      let step = 0;
+      const playBar = () => {
+        if (!this.musicOn) return;
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const bar = bars[step % bars.length];
+        step++;
+
+        // Bajo suave cálido
+        const bOsc = ctx.createOscillator();
+        const bGain = ctx.createGain();
+        bOsc.type = 'triangle';
+        bOsc.frequency.setValueAtTime(bar.bass, now);
+        bGain.gain.setValueAtTime(0.0008, now);
+        bGain.gain.linearRampToValueAtTime(0.024, now + 0.08);
+        bGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.8);
+        bOsc.connect(bGain);
+        bGain.connect(this.master);
+        bOsc.start(now);
+        bOsc.stop(now + 2.9);
+
+        // Acorde tipo piano eléctrico suave
+        bar.chord.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const filt = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+          filt.type = 'lowpass';
+          filt.frequency.setValueAtTime(1400, now);
+          g.gain.setValueAtTime(0.0005, now + idx * 0.09);
+          g.gain.linearRampToValueAtTime(0.015, now + idx * 0.09 + 0.35);
+          g.gain.exponentialRampToValueAtTime(0.0005, now + 3.0);
+          osc.connect(filt);
+          filt.connect(g);
+          g.connect(this.master);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + 3.1);
+        });
+
+        // Dos notas melódicas suaves
+        bar.mel.forEach((mFreq, mIdx) => {
+          const t0 = now + 0.75 + mIdx * 1.1;
+          const mOsc = ctx.createOscillator();
+          const mGain = ctx.createGain();
+          mOsc.type = 'sine';
+          mOsc.frequency.setValueAtTime(mFreq, t0);
+          mGain.gain.setValueAtTime(0.0004, t0);
+          mGain.gain.linearRampToValueAtTime(0.011, t0 + 0.12);
+          mGain.gain.exponentialRampToValueAtTime(0.0004, t0 + 1.0);
+          mOsc.connect(mGain);
+          mGain.connect(this.master);
+          mOsc.start(t0);
+          mOsc.stop(t0 + 1.05);
+        });
+      };
+      playBar();
+      this.musicTimer = setInterval(playBar, 3200);
+    }
+
+    stopAmbientMusic() {
+      if (this.musicTimer) {
+        clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
+      if (this.customAudio) {
+        this.customAudio.pause();
+      }
+    }
   }
 
   App.Audio = new SoundEngine();

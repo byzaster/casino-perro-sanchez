@@ -52,12 +52,56 @@ function loadAccountsDisk() {
   } catch (_) {}
 }
 
-function saveAccountsDisk() {
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || '';
+
+async function cloudKvSave(key, payload) {
+  if (!SUPABASE_URL || !SUPABASE_KEY || typeof fetch !== 'function') return;
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(Object.fromEntries(savedAccounts)), 'utf8');
+    await fetch(`${SUPABASE_URL}/rest/v1/casino_kv`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        Prefer: 'resolution=merge-duplicates'
+      },
+      body: JSON.stringify({ key, data: payload, updated_at: new Date().toISOString() })
+    });
   } catch (_) {}
 }
+
+async function cloudKvLoad(key) {
+  if (!SUPABASE_URL || !SUPABASE_KEY || typeof fetch !== 'function') return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/casino_kv?key=eq.${encodeURIComponent(key)}&select=data`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) && rows[0] ? rows[0].data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveAccountsDisk() {
+  try {
+    const obj = Object.fromEntries(savedAccounts);
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(obj), 'utf8');
+    cloudKvSave('accounts', obj);
+  } catch (_) {}
+}
+
+(async () => {
+  const cloudAcc = await cloudKvLoad('accounts');
+  if (cloudAcc && typeof cloudAcc === 'object') {
+    Object.entries(cloudAcc).forEach(([k, v]) => {
+      if (v && typeof v === 'object' && !savedAccounts.has(k)) savedAccounts.set(k, v);
+    });
+  }
+})();
 
 function syncPlayerToProfile(player) {
   if (!player || !player.accountKey) return;
@@ -126,6 +170,33 @@ function generateCode() {
 }
 
 let globalSlotsJackpot = 125000;
+let globalSlotsChat = [
+  { id: 'sc0', sender: 'Crupier', text: '🎰 Slots VIP Global listo. ¡El bote sube con todas las apuestas!', isSystem: true, time: 'Ahora' }
+];
+const SLOTS_STATE_FILE = path.join(DATA_DIR, 'slots_state.json');
+
+function loadSlotsStateDisk() {
+  try {
+    if (!fs.existsSync(SLOTS_STATE_FILE)) return;
+    const raw = fs.readFileSync(SLOTS_STATE_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.jackpot === 'number' && parsed.jackpot >= 125000) {
+      globalSlotsJackpot = Math.round(parsed.jackpot);
+    }
+    if (parsed && Array.isArray(parsed.chat) && parsed.chat.length > 0) {
+      globalSlotsChat = parsed.chat.slice(-30);
+    }
+  } catch (_) {}
+}
+
+function saveSlotsStateDisk() {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(SLOTS_STATE_FILE, JSON.stringify({ jackpot: globalSlotsJackpot, chat: globalSlotsChat.slice(-30) }), 'utf8');
+  } catch (_) {}
+}
+
+loadSlotsStateDisk();
 
 function rollServerLightningNumbers() {
   const count = 3 + crypto.randomInt(2);
@@ -1046,6 +1117,32 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (pathname === '/api/slots/state' && req.method === 'GET') {
+    return sendJson(res, 200, { jackpot: globalSlotsJackpot, chat: globalSlotsChat.slice(-30) });
+  }
+
+  if (pathname === '/api/slots/chat' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const sender = String(body.sender || 'Jugador').trim().slice(0, 18) || 'Jugador';
+      const text = String(body.text || '').trim().slice(0, 160);
+      if (text) {
+        globalSlotsChat.push({
+          id: crypto.randomBytes(4).toString('hex'),
+          sender,
+          text,
+          isSystem: Boolean(body.isSystem),
+          time: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+        });
+        if (globalSlotsChat.length > 30) globalSlotsChat.shift();
+        saveSlotsStateDisk();
+      }
+      return sendJson(res, 200, { jackpot: globalSlotsJackpot, chat: globalSlotsChat.slice(-30) });
+    } catch (_) {
+      return sendJson(res, 400, { error: 'Petición inválida' });
+    }
+  }
+
   if (pathname === '/api/slots/jackpot' && req.method === 'GET') {
     return sendJson(res, 200, { jackpot: globalSlotsJackpot });
   }
@@ -1054,11 +1151,23 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       if (body.reset) {
+        const won = globalSlotsJackpot;
         globalSlotsJackpot = 125000;
+        if (body.winnerName) {
+          globalSlotsChat.push({
+            id: crypto.randomBytes(4).toString('hex'),
+            sender: 'Crupier',
+            text: `🏆 ¡${String(body.winnerName).slice(0, 18)} ha reventado el BOTE GLOBAL de ${won} €!`,
+            isSystem: true,
+            time: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+          });
+          if (globalSlotsChat.length > 30) globalSlotsChat.shift();
+        }
       } else {
         const delta = Math.max(0, Math.min(50000, Math.round(Number(body.delta) || 0)));
         globalSlotsJackpot += delta;
       }
+      saveSlotsStateDisk();
       return sendJson(res, 200, { jackpot: globalSlotsJackpot });
     } catch (_) {
       return sendJson(res, 400, { error: 'Petición inválida' });

@@ -293,6 +293,14 @@
       if (this.wallet.onMissionProgress) {
         this.wallet.onMissionProgress('blackjack_hands', 1);
       }
+      if (this.wallet.recordGameStat) {
+        const bjTotalBet = this.hands.reduce((s, h) => s + (h.bet || 0), 0);
+        const bjWon = this.hands.some((h) => h.result && (h.result.includes('Ganas') || h.result.includes('Blackjack')));
+        this.wallet.recordGameStat(bjWon, totalReturn, bjTotalBet, 'Blackjack 21');
+      }
+      if (this.hands.some((h) => h.result && h.result.includes('Blackjack 3:2')) && App.showBigWinBanner) {
+        App.showBigWinBanner('🂡 ¡BLACKJACK 21 NATURAL!', totalReturn);
+      }
       this.render();
     }
 

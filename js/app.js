@@ -283,6 +283,18 @@
         btnMpRefreshPublic: document.getElementById('btn-mp-refresh-public'),
         profileVipBadge: document.getElementById('profile-vip-badge'),
         profileStatsGrid: document.getElementById('profile-stats-grid'),
+        profileHistoryList: document.getElementById('profile-history-list'),
+        btnMusic: document.getElementById('btn-music'),
+        musicTrackSelect: document.getElementById('music-track-select'),
+        musicFileInput: document.getElementById('music-file-input'),
+        ytMiniPlayer: document.getElementById('yt-mini-player'),
+        ytIframeHost: document.getElementById('yt-iframe-host'),
+        btnYtStop: document.getElementById('btn-yt-stop'),
+        ytMusicModal: document.getElementById('yt-music-modal'),
+        btnCloseYtModal: document.getElementById('btn-close-yt-modal'),
+        ytUrlInput: document.getElementById('yt-url-input'),
+        ytModalError: document.getElementById('yt-modal-error'),
+        btnYtPlay: document.getElementById('btn-yt-play'),
         rouletteHotCold: document.getElementById('roulette-hotcold'),
 
         // Ranking y Misiones
@@ -382,7 +394,7 @@
         openProfile: () => this.openProfileModal(),
         checkLuckyDrop: () => this.triggerLuckyDropCheck(),
         onMissionProgress: (key, delta) => this.trackMission(key, delta),
-        recordGameStat: (won, prize, staked) => this.recordGameStat(won, prize, staked),
+        recordGameStat: (won, prize, staked, gameName) => this.recordGameStat(won, prize, staked, gameName),
         adjustBalance: (delta, lastWinAmount = null) => {
           this.state.balance = Math.max(0, Math.round(this.state.balance + delta));
           this.saveState();
@@ -730,6 +742,60 @@
       });
 
       // Eventos del lobby multijugador
+      if (this.dom.musicTrackSelect && App.Audio && App.Audio.setMusicTrack) {
+        this.dom.musicTrackSelect.addEventListener('change', (e) => {
+          if (e.target.value === 'youtube_url') {
+            this.openYtMusicModal();
+            return;
+          }
+          if (e.target.value === 'custom_file' && this.dom.musicFileInput) {
+            this.dom.musicFileInput.click();
+            return;
+          }
+          this.stopYouTubeMusic();
+          const on = App.Audio.setMusicTrack(e.target.value);
+          if (this.dom.btnMusic) {
+            this.dom.btnMusic.classList.toggle('music-on', on);
+            this.dom.btnMusic.title = `Música ambiental: ${on ? 'SÍ' : 'NO'}`;
+          }
+        });
+      }
+      if (this.dom.btnCloseYtModal) {
+        this.dom.btnCloseYtModal.addEventListener('click', () => this.closeYtMusicModal());
+      }
+      if (this.dom.ytMusicModal) {
+        this.dom.ytMusicModal.addEventListener('click', (e) => {
+          if (e.target === this.dom.ytMusicModal) this.closeYtMusicModal();
+        });
+      }
+      if (this.dom.btnYtPlay) {
+        this.dom.btnYtPlay.addEventListener('click', () => this.playYouTubeFromInput());
+      }
+      if (this.dom.btnYtStop) {
+        this.dom.btnYtStop.addEventListener('click', () => this.stopYouTubeMusic());
+      }
+      if (this.dom.musicFileInput && App.Audio && App.Audio.playCustomAudioFile) {
+        this.dom.musicFileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          this.stopYouTubeMusic();
+          const on = App.Audio.playCustomAudioFile(file);
+          if (this.dom.btnMusic) {
+            this.dom.btnMusic.classList.toggle('music-on', on);
+            this.dom.btnMusic.title = `Reproduciendo: ${file.name}`;
+          }
+        });
+      }
+      if (this.dom.btnMusic && App.Audio && App.Audio.toggleMusic) {
+        this.dom.btnMusic.addEventListener('click', () => {
+          const on = App.Audio.toggleMusic();
+          this.dom.btnMusic.classList.toggle('music-on', on);
+          this.dom.btnMusic.title = `Música ambiental: ${on ? 'SÍ' : 'NO'}`;
+          if (this.dom.musicTrackSelect) {
+            this.dom.musicTrackSelect.value = on ? (App.Audio.musicTrack || 'lounge') : 'off';
+          }
+        });
+      }
       if (this.dom.btnRouletteLightning) {
         this.dom.btnRouletteLightning.addEventListener('click', () => {
           this.lightningEnabled = !this.lightningEnabled;
@@ -1549,7 +1615,10 @@
       let vaultedGain = 0;
 
       if (totalBet > 0) {
-        this.recordGameStat(payout > 0, payout, totalBet);
+        this.recordGameStat(payout > 0, payout, totalBet, lightningHitMult > 0 ? `Ruleta ⚡x${lightningHitMult}` : 'Ruleta');
+        if (lightningHitMult > 0 && App.showBigWinBanner) {
+          App.showBigWinBanner(`🔥 ¡RELÁMPAGO x${lightningHitMult}!`, payout);
+        }
       }
 
       if (payout > 0 && !isRemoteSync) {
@@ -1785,7 +1854,7 @@
       return { label: '🥉 Bronce', min: 0 };
     }
 
-    recordGameStat(won, prize, staked) {
+    recordGameStat(won, prize, staked, gameName = 'Juego') {
       if (!this.state.stats) {
         this.state.stats = { handsPlayed: 0, handsWon: 0, biggestWin: 0, xp: 0 };
       }
@@ -1793,6 +1862,14 @@
       if (won) this.state.stats.handsWon++;
       if (prize > (this.state.stats.biggestWin || 0)) this.state.stats.biggestWin = Math.round(prize);
       this.state.stats.xp = (this.state.stats.xp || 0) + Math.max(5, Math.round((staked || 20) / 10));
+      if (!Array.isArray(this.state.recentPlays)) this.state.recentPlays = [];
+      this.state.recentPlays.unshift({
+        game: String(gameName || 'Juego').slice(0, 22),
+        bet: Math.round(Number(staked) || 0),
+        win: Math.round(Number(prize) || 0),
+        time: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+      });
+      if (this.state.recentPlays.length > 10) this.state.recentPlays.length = 10;
       this.saveState();
     }
 
@@ -1809,6 +1886,18 @@
           <div class="stat-box"><span class="stat-label">Victorias</span><strong class="stat-value emerald">${st.handsWon} (${winRate}%)</strong></div>
           <div class="stat-box"><span class="stat-label">Mayor premio</span><strong class="stat-value gold">${formatEuro(st.biggestWin || 0)}</strong></div>
         `;
+      }
+      if (this.dom.profileHistoryList) {
+        const plays = Array.isArray(this.state.recentPlays) ? this.state.recentPlays : [];
+        if (plays.length === 0) {
+          this.dom.profileHistoryList.innerHTML = '<span class="mp-public-empty">Sin jugadas recientes aún.</span>';
+        } else {
+          this.dom.profileHistoryList.innerHTML = plays.map((p) => {
+            const safeGame = String(p.game || 'Juego').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const isWin = p.win > 0;
+            return `<div class="profile-history-item"><span>${safeGame} <small>(${p.time})</small></span><span class="${isWin ? 'emerald' : 'muted'}">${isWin ? `+${formatEuro(p.win)}` : `-${formatEuro(p.bet)}`}</span></div>`;
+          }).join('');
+        }
       }
     }
 
@@ -2494,7 +2583,78 @@
       this.refreshHUD();
       this.updateControlsAvailability();
     }
+
+    openYtMusicModal() {
+      if (this.dom.ytModalError) {
+        this.dom.ytModalError.textContent = '';
+        this.dom.ytModalError.classList.add('hidden');
+      }
+      if (this.dom.ytUrlInput) {
+        try {
+          const saved = localStorage.getItem('casino_yt_url_v1') || '';
+          if (saved && !this.dom.ytUrlInput.value) this.dom.ytUrlInput.value = saved;
+        } catch (_) {}
+      }
+      if (this.dom.ytMusicModal) {
+        this.dom.ytMusicModal.classList.remove('hidden');
+        if (this.dom.ytUrlInput) setTimeout(() => this.dom.ytUrlInput.focus(), 40);
+      }
+    }
+
+    closeYtMusicModal() {
+      if (this.dom.ytMusicModal) this.dom.ytMusicModal.classList.add('hidden');
+    }
+
+    extractYouTubeId(raw) {
+      const txt = String(raw || '').trim();
+      if (!txt) return '';
+      if (/^[a-zA-Z0-9_-]{11}$/.test(txt)) return txt;
+      const m = txt.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      return m ? m[1] : '';
+    }
+
+    playYouTubeFromInput() {
+      const raw = this.dom.ytUrlInput ? this.dom.ytUrlInput.value : '';
+      const vid = this.extractYouTubeId(raw);
+      if (!vid) {
+        if (this.dom.ytModalError) {
+          this.dom.ytModalError.textContent = 'Pega un enlace válido de YouTube (ej: https://www.youtube.com/watch?v=...).';
+          this.dom.ytModalError.classList.remove('hidden');
+        }
+        return;
+      }
+      try { localStorage.setItem('casino_yt_url_v1', raw.trim()); } catch (_) {}
+      if (App.Audio) {
+        App.Audio.musicOn = false;
+        App.Audio.stopAmbientMusic();
+      }
+      if (this.dom.ytIframeHost && this.dom.ytMiniPlayer) {
+        this.dom.ytIframeHost.innerHTML = `<iframe src="https://www.youtube.com/embed/${vid}?autoplay=1&loop=1&playlist=${vid}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+        this.dom.ytMiniPlayer.classList.remove('hidden');
+      }
+      if (this.dom.btnMusic) {
+        this.dom.btnMusic.classList.add('music-on');
+        this.dom.btnMusic.title = 'Reproduciendo música de YouTube';
+      }
+      this.closeYtMusicModal();
+    }
+
+    stopYouTubeMusic() {
+      if (this.dom.ytIframeHost) this.dom.ytIframeHost.innerHTML = '';
+      if (this.dom.ytMiniPlayer) this.dom.ytMiniPlayer.classList.add('hidden');
+    }
   }
+
+  App.showBigWinBanner = function showBigWinBanner(title, amount) {
+    const old = document.getElementById('big-win-toast');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.id = 'big-win-toast';
+    el.className = 'big-win-toast';
+    el.innerHTML = `<div class="big-win-toast-title">${String(title || '¡PREMIO!').replace(/</g, '&lt;')}</div><div class="big-win-toast-amt">+${formatEuro(amount)}</div>`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1900);
+  };
 
   document.addEventListener('DOMContentLoaded', () => {
     App.controller = new CasinoController();

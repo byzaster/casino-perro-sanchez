@@ -58,6 +58,23 @@
         <button id="btn-cashier" class="btn btn-gold-outline" type="button" title="Bóveda para guardar o recuperar tus ganancias y reclamar bonus">
           <span class="btn-icon">◈</span> Bóveda / Bonus
         </button>
+        <select id="music-track-select" class="music-track-select" aria-label="Elegir música ambiental" title="Selecciona tu música ambiental">
+          <option value="off">🔇 Sin música</option>
+          <option value="lounge">🎷 Casino Lounge</option>
+          <option value="minecraft_mix">🎮 Mix Minecraft (Todas)</option>
+          <option value="minecraft_sweden">🌲 Minecraft: Sweden</option>
+          <option value="minecraft_wethands">🎹 Minecraft: Wet Hands</option>
+          <option value="minecraft_subwoofer">🌙 Minecraft: Subwoofer Lullaby</option>
+          <option value="minecraft_livingmice">🐭 Minecraft: Living Mice</option>
+          <option value="minecraft_haggstrom">☀️ Minecraft: Haggstrom</option>
+          <option value="minecraft_aria">🌌 Minecraft: Aria Math</option>
+          <option value="youtube_url">📺 Poner enlace de YouTube...</option>
+          <option value="custom_file">📁 Elegir MP3 de tu PC...</option>
+        </select>
+        <input id="music-file-input" type="file" accept="audio/*" hidden />
+        <button id="btn-music" class="btn btn-icon-only" type="button" aria-label="Activar o desactivar música" title="Música ambiental: NO">
+          🎵
+        </button>
         <button id="btn-sound" class="btn btn-icon-only" type="button" aria-label="Activar o silenciar sonido" title="Sonido activado">
           🔊
         </button>
@@ -432,6 +449,10 @@
       </div>
 
       <div id="profile-stats-grid" class="profile-stats-grid"></div>
+      <div class="profile-history-wrap">
+        <span class="stat-label">Últimas 10 jugadas</span>
+        <div id="profile-history-list" class="profile-history-list">Sin jugadas recientes aún.</div>
+      </div>
 
       <div class="modal-section">
         <label class="mp-field-label" for="profile-name-input">Tu nombre (máx. 18 caracteres)</label>
@@ -532,6 +553,34 @@
           <h3>🎯 Misiones Diarias</h3>
           <div id="missions-list" class="missions-list"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mini reproductor flotante de YouTube + Modal enlace YouTube -->
+  <div id="yt-mini-player" class="yt-mini-player hidden">
+    <div class="yt-mini-head">
+      <span>📺 Música YouTube</span>
+      <button id="btn-yt-stop" class="btn-icon" type="button" title="Cerrar música de YouTube">✕</button>
+    </div>
+    <div id="yt-iframe-host" class="yt-iframe-host"></div>
+  </div>
+
+  <div id="yt-music-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="yt-modal-title">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <div>
+          <h2 id="yt-modal-title">📺 Reproducir música de YouTube</h2>
+          <p class="modal-subtitle">Pega cualquier enlace de YouTube (ej: C418 - Aria Math, Sweden, etc.)</p>
+        </div>
+        <button id="btn-close-yt-modal" class="btn btn-icon-only" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-section">
+        <input id="yt-url-input" class="mp-text-input" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" />
+        <p id="yt-modal-error" class="auth-error hidden" style="margin-top:8px;"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-yt-play" class="btn btn-gold" type="button">▶ Reproducir ahora</button>
       </div>
     </div>
   </div>
