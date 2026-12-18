@@ -487,16 +487,27 @@ function sanitizeRoomForPlayer(room, viewerId) {
     },
     lastGift: room.lastGift || null,
     lastThrow: room.lastThrow || null,
-    roulette: {
-      spinId: room.roulette.spinId,
-      spinning: room.roulette.spinning,
-      winningNumber: room.roulette.winningNumber,
-      winIdx: room.roulette.winIdx,
-      history: room.roulette.history,
-      lightningNumbers: Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : [],
-      nextSpinSecondsLeft: room.roulette.spinning ? 0 : Math.max(0, Math.ceil(((room.roulette.nextSpinAt || 0) - Date.now()) / 1000)),
-      statusMsg: room.roulette.statusMsg
-    },
+    roulette: (() => {
+      const sharedBets = {};
+      room.players.forEach((rp) => {
+        Object.values(rp.rouletteBets || {}).forEach((b) => {
+          if (b && b.amount > 0) {
+            sharedBets[b.id] = (sharedBets[b.id] || 0) + b.amount;
+          }
+        });
+      });
+      return {
+        spinId: room.roulette.spinId,
+        spinning: room.roulette.spinning,
+        winningNumber: room.roulette.winningNumber,
+        winIdx: room.roulette.winIdx,
+        history: room.roulette.history,
+        lightningNumbers: Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : [],
+        sharedBets,
+        nextSpinSecondsLeft: room.roulette.spinning ? 0 : Math.max(0, Math.ceil(((room.roulette.nextSpinAt || 0) - Date.now()) / 1000)),
+        statusMsg: room.roulette.statusMsg
+      };
+    })(),
     blackjack: room.blackjack ? {
       roundNum: room.blackjack.roundNum,
       stage: room.blackjack.stage,
@@ -552,33 +563,37 @@ function triggerMultiplayerRouletteSpin(room, actorName = 'Crupier Automático')
     room.roulette.history.unshift(winningNumber);
     if (room.roulette.history.length > 18) room.roulette.history.length = 18;
 
-    const winners = [];
     const lMap = new Map(Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : []);
+    let totalTablePayout = 0;
+    let totalTableStaked = 0;
     room.players.forEach((p) => {
-      let staked = 0;
-      let payout = 0;
       Object.values(p.rouletteBets).forEach((b) => {
-        staked += b.amount;
+        totalTableStaked += b.amount;
         if (b.numbers.includes(winningNumber)) {
           const isGreenZero = b.id === 'straight-0' || (b.numbers.length === 1 && Number(b.numbers[0]) === 0);
           const isStraightHit = b.id === `straight-${winningNumber}` || (b.numbers.length === 1 && Number(b.numbers[0]) === winningNumber);
           const lMult = isStraightHit && lMap.has(winningNumber) ? lMap.get(winningNumber) : 0;
-          payout += isGreenZero ? Math.round(b.amount * 500) : lMult > 0 ? Math.round(b.amount * lMult) : Math.round(b.amount * (36 / b.numbers.length));
+          totalTablePayout += isGreenZero ? Math.round(b.amount * 500) : lMult > 0 ? Math.round(b.amount * lMult) : Math.round(b.amount * (36 / b.numbers.length));
         }
       });
-      if (payout > 0) {
-        const res = creditPlayerPayout(p, payout, staked, p.autoVaultRoulette !== false);
-        winners.push(res.toVault > 0 ? `${p.name} (+${payout} € · ${res.toVault} € a Bóveda)` : `${p.name} (+${payout} €)`);
-      }
       p.rouletteBets = {};
+    });
+
+    const nPlayers = Math.max(1, room.players.length);
+    const sharePayout = totalTablePayout > 0 ? Math.floor(totalTablePayout / nPlayers) : 0;
+    const shareStake = totalTableStaked > 0 ? Math.floor(totalTableStaked / nPlayers) : 0;
+    room.players.forEach((p) => {
+      if (sharePayout > 0) {
+        creditPlayerPayout(p, sharePayout, shareStake, p.autoVaultRoulette !== false);
+      }
       syncPlayerToProfile(p);
     });
 
     room.roulette.lightningNumbers = rollServerLightningNumbers();
     room.roulette.nextSpinAt = Date.now() + 20000;
     room.roulette.statusMsg =
-      winners.length > 0
-        ? `Número ${winningNumber}. Ganadores: ${winners.join(', ')}`
+      totalTablePayout > 0
+        ? `Número ${winningNumber}. ¡Premio compartido ${totalTablePayout} € (${sharePayout} € c/u)!`
         : `Número ${winningNumber}. Hagan sus apuestas para la siguiente ronda.`;
     broadcastRoom(room);
   }, 6500);

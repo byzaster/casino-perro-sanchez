@@ -5741,3 +5741,52 @@ canvas {
 .hidden {
   display: none !important;
 }
+
+/* ================= RELOJ VISUAL DE RULETA EN VIVO ================= */
+.roulette-countdown-hud {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(8, 13, 19, 0.9);
+  border: 1.5px solid rgba(245, 215, 127, 0.5);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.roulette-countdown-hud.urgent {
+  border-color: #f97316;
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.6);
+}
+
+.roulette-cd-text {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.roulette-countdown-hud.urgent .roulette-cd-text {
+  color: #fed7aa;
+}
+
+.roulette-cd-track {
+  width: 64px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.roulette-cd-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #f5d77f);
+  transition: width 0.35s linear;
+}
+
+.roulette-countdown-hud.urgent .roulette-cd-fill {
+  background: linear-gradient(90deg, #ef4444, #f97316);
+}
