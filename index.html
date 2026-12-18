@@ -75,6 +75,9 @@
       <button class="game-tab" data-view="blackjack" type="button">
         <span>🂡</span> Blackjack 21
       </button>
+      <button class="game-tab" data-view="slots" type="button">
+        <span>🎰</span> Slots VIP
+      </button>
       <button id="btn-open-multiplayer" class="btn btn-gold-outline nav-mp-btn" type="button" title="Crea o únete a una sala con código para jugar 1v1, 2v2, hasta 5 jugadores o Ruleta">
         🌐 Multijugador (Salas)
       </button>
@@ -119,6 +122,7 @@
             <span id="phase-badge" class="phase-badge phase-betting">Hagan sus apuestas</span>
           </div>
           <div class="wheel-meta-right">
+            <button id="btn-roulette-lightning" class="btn btn-subtle autovault-on" type="button" title="Activa multiplicadores relámpago aleatorios (x50 a x500) en cada tirada">⚡ Relámpago: SÍ</button>
             <span class="wheel-title">CILINDRO EUROPEO (0–36)</span>
             <span id="wheel-status-text" class="wheel-status">Listo para lanzar</span>
           </div>
@@ -233,6 +237,9 @@
 
     <!-- ==================== VISTA 3: BLACKJACK 21 ==================== -->
     <div id="view-blackjack" class="game-view hidden" aria-label="Mesa de Blackjack 21"></div>
+
+    <!-- ==================== VISTA 4: SLOTS VIP ==================== -->
+    <div id="view-slots" class="game-view hidden" aria-label="Máquina Tragaperras Slots VIP"></div>
   </div>
 
   <!-- Modal Cajero / Bóveda -->
@@ -339,6 +346,10 @@
               <strong>🎡 Ruleta Compartida</strong>
               <small>Misma mesa y tirada en vivo (hasta 6)</small>
             </button>
+            <button class="mp-mode-btn" data-mode="blackjack" type="button">
+              <strong>🂡 Blackjack 21 Multijugador</strong>
+              <small>Misma mesa contra el crupier (hasta 5)</small>
+            </button>
           </div>
           <button id="btn-mp-fourcolor" class="btn btn-subtle autovault-on mp-full-btn" type="button" aria-pressed="true">
             ♠♥♦♣ Baraja 4 colores (para la sala): SÍ
@@ -351,6 +362,13 @@
           <p class="mp-join-hint">Pide el código de 6 letras a quien creó la sala e introdúcelo aquí:</p>
           <input id="mp-join-code" class="mp-code-input" type="text" maxlength="8" placeholder="EJ: ROY482" aria-label="Código de sala" />
           <button id="btn-mp-join" class="btn btn-bonus ready mp-full-btn" type="button">Entrar en la sala</button>
+          <div class="mp-public-section">
+            <div class="mp-public-head">
+              <strong>🌐 Salas públicas abiertas</strong>
+              <button id="btn-mp-refresh-public" class="btn btn-subtle" type="button">↻ Actualizar</button>
+            </div>
+            <div id="mp-public-rooms-list" class="mp-public-list">Cargando salas...</div>
+          </div>
         </div>
       </div>
 
@@ -409,8 +427,11 @@
         <div class="profile-preview-info">
           <span class="stat-label">Vista previa en la mesa</span>
           <strong id="profile-preview-name" class="profile-preview-name">Jugador 1</strong>
+          <span id="profile-vip-badge" class="profile-vip-badge">🥉 Nivel Bronce • 0 XP</span>
         </div>
       </div>
+
+      <div id="profile-stats-grid" class="profile-stats-grid"></div>
 
       <div class="modal-section">
         <label class="mp-field-label" for="profile-name-input">Tu nombre (máx. 18 caracteres)</label>
@@ -525,6 +546,7 @@
   <script defer src="js/multiplayer.js"></script>
   <script defer src="js/poker.js"></script>
   <script defer src="js/blackjack.js"></script>
+  <script defer src="js/slots.js"></script>
   <script defer src="js/app.js"></script>
 </body>
 </html>

@@ -221,7 +221,7 @@ function getTodayKey() {
 
 function createRoomState(mode, hostName, hostBalance, hostMeta = {}) {
   const code = generateCode();
-  const maxPlayers = mode === 'poker-1v1' ? 2 : mode === 'poker-2v2' ? 4 : mode === 'poker-5p' ? 5 : 6;
+  const maxPlayers = mode === 'poker-1v1' ? 2 : mode === 'poker-2v2' ? 4 : (mode === 'poker-5p' || mode === 'blackjack') ? 5 : 6;
   const hostId = 'p_' + crypto.randomBytes(4).toString('hex');
   const hostToken = crypto.randomBytes(8).toString('hex');
   const initBal =
@@ -265,7 +265,12 @@ function createRoomState(mode, hostName, hostBalance, hostMeta = {}) {
         acted: false,
         lastAction: '',
         handName: '',
-        rouletteBets: {} // spotId -> { id, label, numbers, amount }
+        rouletteBets: {}, // spotId -> { id, label, numbers, amount }
+        bjBet: 100,
+        bjCards: [],
+        bjDone: false,
+        bjDoubled: false,
+        bjResult: ''
       }
     ],
     // Estado Poker
@@ -294,6 +299,16 @@ function createRoomState(mode, hostName, hostBalance, hostMeta = {}) {
       winIdx: null,
       history: [],
       statusMsg: 'Mesa compartida lista. Todos apuestan sobre la misma tirada.'
+    },
+    // Estado Blackjack multijugador
+    blackjack: {
+      roundNum: 0,
+      stage: 'betting', // 'betting' | 'playing' | 'done'
+      turnIdx: 0,
+      shoe: [],
+      dealerCards: [],
+      statusMsg: 'Hagan sus apuestas y pulsen "Repartir 21".',
+      dealerSpeech: '¡Bienvenidos a Blackjack 21 Multijugador! El Blackjack paga 3:2.'
     },
     chat: [
       {
@@ -344,7 +359,12 @@ function sanitizeRoomForPlayer(room, viewerId) {
         lastAction: p.lastAction,
         handName: revealCards ? p.handName : '',
         rouletteTotalBet: Object.values(p.rouletteBets).reduce((s, b) => s + b.amount, 0),
-        rouletteBets: p.rouletteBets
+        rouletteBets: p.rouletteBets,
+        bjBet: p.bjBet || 100,
+        bjCards: Array.isArray(p.bjCards) ? p.bjCards : [],
+        bjDone: Boolean(p.bjDone),
+        bjDoubled: Boolean(p.bjDoubled),
+        bjResult: p.bjResult || ''
       };
     }),
     poker: {
@@ -379,6 +399,16 @@ function sanitizeRoomForPlayer(room, viewerId) {
       history: room.roulette.history,
       statusMsg: room.roulette.statusMsg
     },
+    blackjack: room.blackjack ? {
+      roundNum: room.blackjack.roundNum,
+      stage: room.blackjack.stage,
+      turnIdx: room.blackjack.turnIdx,
+      dealerCards: room.blackjack.stage === 'playing' && room.blackjack.dealerCards.length >= 2
+        ? [room.blackjack.dealerCards[0], 'BACK']
+        : room.blackjack.dealerCards,
+      statusMsg: room.blackjack.statusMsg,
+      dealerSpeech: room.blackjack.dealerSpeech
+    } : null,
     chat: room.chat.slice(-40)
   };
 }
@@ -993,10 +1023,26 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (pathname === '/api/rooms/public' && req.method === 'GET') {
+    const list = [];
+    for (const room of rooms.values()) {
+      if (room.players.length > 0 && room.players.length < room.maxPlayers) {
+        list.push({
+          code: room.code,
+          mode: room.mode,
+          players: room.players.length,
+          maxPlayers: room.maxPlayers,
+          hostName: room.players[0] ? room.players[0].name : 'Anfitrión'
+        });
+      }
+    }
+    return sendJson(res, 200, { rooms: list.slice(0, 12) });
+  }
+
   if (pathname === '/api/rooms/create' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
-      const mode = ['poker-1v1', 'poker-2v2', 'poker-5p', 'poker-sng', 'roulette'].includes(body.mode) ? body.mode : 'poker-1v1';
+      const mode = ['poker-1v1', 'poker-2v2', 'poker-5p', 'poker-sng', 'roulette', 'blackjack'].includes(body.mode) ? body.mode : 'poker-1v1';
       let accountKey = '';
       if (body.accountUsername && body.accountToken) {
         const cand = savedAccounts.get(String(body.accountUsername).trim().toLowerCase());
@@ -1278,6 +1324,151 @@ const server = http.createServer(async (req, res) => {
               : `Número ${winningNumber}. Hagan sus apuestas para la siguiente ronda.`;
           broadcastRoom(room);
         }, 6500);
+      } else if (room.mode === 'blackjack') {
+        const bj = room.blackjack;
+        const bjBuildShoe = () => {
+          const suits = [
+            { symbol: '♠', color: 'black', cls: 'suit-spades' },
+            { symbol: '♥', color: 'red', cls: 'suit-hearts' },
+            { symbol: '♦', color: 'red', cls: 'suit-diamonds' },
+            { symbol: '♣', color: 'black', cls: 'suit-clubs' }
+          ];
+          const ranks = [
+            { label: 'A', val: 11 }, { label: '2', val: 2 }, { label: '3', val: 3 },
+            { label: '4', val: 4 }, { label: '5', val: 5 }, { label: '6', val: 6 },
+            { label: '7', val: 7 }, { label: '8', val: 8 }, { label: '9', val: 9 },
+            { label: '10', val: 10 }, { label: 'J', val: 10 }, { label: 'Q', val: 10 },
+            { label: 'K', val: 10 }
+          ];
+          const d = [];
+          for (let s = 0; s < 4; s++) {
+            for (const st of suits) {
+              for (const rk of ranks) d.push({ label: rk.label, val: rk.val, suit: st.symbol, color: st.color, cls: st.cls });
+            }
+          }
+          for (let i = d.length - 1; i > 0; i--) {
+            const j = crypto.randomInt(i + 1);
+            const tmp = d[i]; d[i] = d[j]; d[j] = tmp;
+          }
+          return d;
+        };
+        const bjDraw = () => {
+          if (!bj.shoe || bj.shoe.length < 20) bj.shoe = bjBuildShoe();
+          return bj.shoe.pop();
+        };
+        const bjScore = (cards) => {
+          let tot = 0; let aces = 0;
+          for (const c of cards) { tot += c.val; if (c.label === 'A') aces++; }
+          while (tot > 21 && aces > 0) { tot -= 10; aces--; }
+          return tot;
+        };
+        const bjFinishRound = () => {
+          while (bjScore(bj.dealerCards) < 17) bj.dealerCards.push(bjDraw());
+          const dScore = bjScore(bj.dealerCards);
+          const dNatural = bj.dealerCards.length === 2 && dScore === 21;
+          const summaries = [];
+          room.players.forEach((p) => {
+            if (!p.bjCards || p.bjCards.length === 0) return;
+            const sc = bjScore(p.bjCards);
+            const pNat = p.bjCards.length === 2 && sc === 21;
+            const bet = p.bjBet || 0;
+            let ret = 0;
+            if (sc > 21) {
+              p.bjResult = `Te pasaste (${sc})`;
+            } else if (pNat && !dNatural) {
+              ret = Math.round(bet * 2.5);
+              p.bjResult = `¡Blackjack 3:2! +${ret} €`;
+            } else if (dNatural && !pNat) {
+              p.bjResult = 'Crupier tiene Blackjack';
+            } else if (dScore > 21 || sc > dScore) {
+              ret = bet * 2;
+              p.bjResult = `¡Ganas ${ret} €! (${sc} vs ${dScore})`;
+            } else if (sc === dScore) {
+              ret = bet;
+              p.bjResult = `Empate (${sc})`;
+            } else {
+              p.bjResult = `Crupier gana (${dScore} vs ${sc})`;
+            }
+            if (ret > 0) {
+              creditPlayerPayout(p, ret, bet, p.autoVaultPoker !== false);
+              summaries.push(`${p.name}: +${ret} €`);
+            }
+            syncAccountFromPlayer(p);
+          });
+          bj.stage = 'done';
+          bj.statusMsg = summaries.length > 0 ? `Ronda cerrada • ${summaries.join(' • ')}` : `Crupier sacó ${dScore}. Hagan sus apuestas.`;
+          bj.dealerSpeech = dScore > 21 ? `¡Me pasé con ${dScore}! Pagando premios.` : `Me planto en ${dScore}. ¡Siguiente ronda!`;
+        };
+        const bjAdvance = () => {
+          let next = bj.turnIdx;
+          while (next < room.players.length && (room.players[next].bjDone || !room.players[next].bjCards || room.players[next].bjCards.length === 0)) {
+            next++;
+          }
+          if (next >= room.players.length) {
+            bjFinishRound();
+          } else {
+            bj.turnIdx = next;
+            bj.statusMsg = `Turno de ${room.players[next].name} (${bjScore(room.players[next].bjCards)} pts).`;
+          }
+        };
+
+        if (action === 'bj_bet' && (bj.stage === 'betting' || bj.stage === 'done')) {
+          const amt = Math.max(10, Math.min(player.balance || 10, Math.floor(Number(body.amount) || 100)));
+          player.bjBet = amt;
+          bj.statusMsg = `${player.name} fija apuesta de ${amt} €.`;
+        } else if (action === 'bj_deal' && (bj.stage === 'betting' || bj.stage === 'done')) {
+          let dealtCount = 0;
+          bj.dealerCards = [bjDraw(), bjDraw()];
+          room.players.forEach((p) => {
+            const stake = Math.min(p.balance, Math.max(10, p.bjBet || 100));
+            if (p.balance >= 10) {
+              p.balance -= stake;
+              p.bjBet = stake;
+              p.bjCards = [bjDraw(), bjDraw()];
+              const sc = bjScore(p.bjCards);
+              p.bjDone = sc >= 21;
+              p.bjDoubled = false;
+              p.bjResult = sc === 21 ? '¡Blackjack 21!' : '';
+              dealtCount++;
+            } else {
+              p.bjCards = [];
+              p.bjDone = true;
+              p.bjResult = 'Sin saldo';
+            }
+          });
+          if (dealtCount > 0) {
+            bj.roundNum++;
+            bj.stage = 'playing';
+            bj.turnIdx = 0;
+            bj.dealerSpeech = 'Repartiendo cartas a toda la mesa... ¡Suerte!';
+            bjAdvance();
+          } else {
+            bj.dealerCards = [];
+            bj.statusMsg = 'Ningún jugador tiene saldo suficiente (mín. 10 €).';
+          }
+        } else if (action === 'bj_hit' && bj.stage === 'playing' && room.players[bj.turnIdx] && room.players[bj.turnIdx].id === player.id && !player.bjDone) {
+          player.bjCards.push(bjDraw());
+          const sc = bjScore(player.bjCards);
+          bj.dealerSpeech = `Carta para ${player.name}...`;
+          if (sc >= 21) {
+            player.bjDone = true;
+            bjAdvance();
+          } else {
+            bj.statusMsg = `Turno de ${player.name} (${sc} pts).`;
+          }
+        } else if (action === 'bj_stand' && bj.stage === 'playing' && room.players[bj.turnIdx] && room.players[bj.turnIdx].id === player.id && !player.bjDone) {
+          player.bjDone = true;
+          bj.dealerSpeech = `${player.name} se planta.`;
+          bjAdvance();
+        } else if (action === 'bj_double' && bj.stage === 'playing' && room.players[bj.turnIdx] && room.players[bj.turnIdx].id === player.id && !player.bjDone && player.bjCards.length === 2 && player.balance >= player.bjBet) {
+          player.balance -= player.bjBet;
+          player.bjBet *= 2;
+          player.bjDoubled = true;
+          player.bjCards.push(bjDraw());
+          player.bjDone = true;
+          bj.dealerSpeech = `¡${player.name} dobla apuesta!`;
+          bjAdvance();
+        }
       }
 
       broadcastRoom(room);

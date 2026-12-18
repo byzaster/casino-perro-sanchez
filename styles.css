@@ -4392,3 +4392,668 @@ body {
 canvas {
   image-rendering: auto;
 }
+
+
+/* ================= HD POKER & MULTIJUGADOR REDESIGN (ESTILO SALÓN 3D) ================= */
+.poker-felt-arena {
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(212, 175, 55, 0.08) 0%, transparent 62%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 215, 130, 0.022) 0px,
+      rgba(255, 215, 130, 0.022) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 215, 130, 0.022) 0px,
+      rgba(255, 215, 130, 0.022) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    radial-gradient(circle at 50% 45%, #241914 0%, #120d0a 65%, #090706 100%) !important;
+  padding: 22px 28px !important;
+}
+
+.poker-table-rim {
+  padding: 22px !important;
+  border-radius: 175px !important;
+  background: linear-gradient(165deg, #8b3b1c 0%, #5e220d 32%, #341105 68%, #6c2a12 100%) !important;
+  border: 2px solid rgba(255, 206, 135, 0.35) !important;
+  box-shadow:
+    inset 0 3px 8px rgba(255, 224, 178, 0.36),
+    inset 0 -8px 18px rgba(0, 0, 0, 0.85),
+    0 28px 65px rgba(0, 0, 0, 0.88) !important;
+}
+
+.poker-table-felt {
+  position: relative;
+  border-radius: 155px !important;
+  background:
+    radial-gradient(ellipse at 50% 44%, rgba(255, 255, 255, 0.11) 0%, transparent 52%),
+    radial-gradient(ellipse at 50% 46%, #1f8a52 0%, #12623a 58%, #0a3c22 100%) !important;
+  border: 4px solid #1e0b05 !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(245, 215, 127, 0.28),
+    inset 0 0 70px rgba(0, 0, 0, 0.55) !important;
+}
+
+.poker-table-felt::before {
+  inset: 24px 42px !important;
+  border-radius: 132px !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+.poker-table-felt::after {
+  content: "CASINO PERRO SÁNCHEZ • POKER";
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(16px, 2vw, 26px);
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  color: rgba(255, 255, 255, 0.085);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.poker-table-felt > * {
+  position: relative;
+  z-index: 1;
+}
+
+.poker-community-cards .playing-card {
+  width: 72px;
+  height: 102px;
+  border-radius: 9px;
+}
+
+.poker-community-cards .playing-card:not(.placeholder):not(.back) {
+  background: linear-gradient(170deg, #ffffff 0%, #f4f7fb 100%);
+  border: 1.5px solid rgba(20, 28, 38, 0.22);
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 #ffffff;
+}
+
+.poker-community-cards .playing-card.placeholder,
+.bj-cards-row .playing-card.placeholder {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.poker-middle-band .poker-community-cards .playing-card {
+  width: 66px !important;
+  height: 94px !important;
+}
+
+.poker-community-cards .card-corner {
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.poker-community-cards .card-center-suit {
+  font-size: 32px;
+}
+
+.ps-seat-pod .ps-pod-plate {
+  background: linear-gradient(180deg, rgba(16, 22, 30, 0.94) 0%, rgba(9, 13, 18, 0.96) 100%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+.poker-seat.ps-seat-pod.active-turn .ps-pod-plate {
+  border-color: var(--emerald) !important;
+  box-shadow:
+    0 0 0 2px rgba(46, 229, 157, 0.3),
+    0 10px 26px rgba(46, 229, 157, 0.28) !important;
+}
+
+.poker-seat.ps-seat-pod.winner-seat .ps-pod-plate {
+  border-color: var(--gold-bright) !important;
+  box-shadow:
+    0 0 0 2px rgba(245, 215, 127, 0.38),
+    0 10px 28px rgba(245, 215, 127, 0.35) !important;
+}
+
+.ps-seat-pod .seat-name-text {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.ps-seat-pod .seat-stack {
+  font-size: 14px;
+  font-weight: 900;
+  color: #5ef2b5;
+}
+
+.ps-seat-pod .seat-stack.gold {
+  color: #ffe082;
+}
+
+.poker-pot-badge {
+  background: rgba(8, 14, 18, 0.86) !important;
+  border: 1.5px solid rgba(245, 215, 127, 0.45) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55) !important;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+}
+
+.poker-chat-panel {
+  border: 1px solid rgba(245, 215, 127, 0.24) !important;
+  background: linear-gradient(180deg, rgba(14, 21, 28, 0.96) 0%, rgba(9, 13, 18, 0.98) 100%) !important;
+}
+
+
+/* ================= HD BLACKJACK & MULTIJUGADOR REDESIGN ================= */
+.bj-arena {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(212, 175, 55, 0.08) 0%, transparent 62%),
+    radial-gradient(circle at 50% 45%, #241914 0%, #120d0a 68%, #090706 100%) !important;
+  padding: 20px 26px !important;
+}
+
+.bj-table-rim {
+  padding: 22px !important;
+  border-radius: 170px !important;
+  background: linear-gradient(165deg, #8b3b1c 0%, #5e220d 32%, #341105 68%, #6c2a12 100%) !important;
+  border: 2px solid rgba(255, 206, 135, 0.35) !important;
+  box-shadow:
+    inset 0 3px 8px rgba(255, 224, 178, 0.36),
+    inset 0 -8px 18px rgba(0, 0, 0, 0.85),
+    0 28px 65px rgba(0, 0, 0, 0.88) !important;
+}
+
+.bj-felt {
+  border-radius: 150px !important;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.11) 0%, transparent 52%),
+    radial-gradient(ellipse at 50% 45%, #1f8a52 0%, #12623a 58%, #0a3c22 100%) !important;
+  border: 4px solid #1e0b05 !important;
+  padding: 24px 36px !important;
+}
+
+.bj-dealer-station-lg #bj-dealer-canvas {
+  width: 350px;
+  height: 225px;
+  max-width: 100%;
+}
+
+.bj-card-lg {
+  width: 82px !important;
+  height: 116px !important;
+  border-radius: 10px !important;
+}
+
+.bj-card-lg .card-corner {
+  font-size: 16px !important;
+  font-weight: 900 !important;
+}
+
+.bj-card-lg .card-center-suit {
+  font-size: 36px !important;
+}
+
+.bj-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(8, 13, 18, 0.86);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  font-size: 14.5px !important;
+  font-weight: 800;
+  color: #f3f6f9;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.bj-score-pill strong {
+  color: var(--gold-bright);
+  font-size: 16px;
+}
+
+.bj-score-pill.is-21 {
+  border-color: var(--emerald);
+  color: #8affd4;
+}
+
+.bj-score-pill.is-bust {
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.bj-player-hands.is-mp {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+}
+
+.bj-player-hands.is-mp .bj-hand-box {
+  min-width: 220px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(7, 13, 18, 0.56);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+}
+
+.bj-player-hands.is-mp .bj-hand-box.active {
+  border-color: var(--emerald);
+  box-shadow: 0 0 22px rgba(46, 229, 157, 0.35);
+}
+
+.bj-mp-seat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  font-size: 13.5px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.bj-mp-bal {
+  color: #5ef2b5;
+}
+
+.bj-act-btn {
+  padding: 12px 22px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  border-radius: 12px !important;
+}
+
+.bj-deal-lg {
+  padding: 13px 28px !important;
+  font-size: 15.5px !important;
+  font-weight: 900 !important;
+}
+
+
+/* ================= HD PLAYER PODS (COMPACTOS Y DETALLADOS) ================= */
+.poker-side-slot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.poker-seat-wrap {
+  width: auto !important;
+  max-width: 260px;
+  margin: 0 auto;
+}
+
+.poker-seat.ps-seat-pod {
+  width: auto !important;
+  min-width: 215px;
+  max-width: 255px;
+}
+
+.ps-seat-pod .ps-pod-plate {
+  width: auto !important;
+  min-width: 215px;
+  max-width: 255px;
+  padding: 9px 14px 9px 10px !important;
+  border-radius: 20px !important;
+  background: linear-gradient(165deg, rgba(24, 34, 48, 0.96) 0%, rgba(11, 16, 24, 0.98) 65%, rgba(7, 10, 16, 0.99) 100%) !important;
+  border: 1.5px solid rgba(245, 215, 127, 0.34) !important;
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45) !important;
+  gap: 6px;
+}
+
+.ps-seat-pod .seat-header {
+  gap: 10px;
+}
+
+.ps-seat-pod .seat-avatar {
+  width: 36px;
+  height: 36px;
+  border: 2px solid rgba(245, 215, 127, 0.65);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.ps-seat-pod .seat-avatar.user {
+  border-color: var(--emerald);
+}
+
+.ps-seat-pod .seat-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ps-seat-pod .seat-action-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  font-weight: 700;
+  color: #dbe6f0;
+}
+
+.ps-seat-pod .seat-action-pill.turn-pill {
+  background: rgba(46, 229, 157, 0.18);
+  border-color: rgba(46, 229, 157, 0.55);
+  color: #7affca;
+}
+
+.ps-seat-pod .seat-social-actions {
+  opacity: 0.62;
+  transition: opacity 0.15s ease;
+}
+
+.ps-seat-pod:hover .seat-social-actions {
+  opacity: 1;
+}
+
+.ps-seat-pod .btn-throw-emoji {
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.clickable-profile {
+  cursor: pointer;
+}
+
+.clickable-profile:hover .seat-name-text,
+.clickable-profile:hover .bj-mp-name {
+  color: var(--gold-bright);
+  text-decoration: underline;
+}
+
+
+/* ================= SLOTS VIP + RELÁMPAGO + SALAS PÚBLICAS + PERFIL VIP ================= */
+.lightning-spot {
+  box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.72), 0 0 14px rgba(245, 215, 127, 0.7) !important;
+  border-color: #fde047 !important;
+}
+
+.lightning-mult-tag {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #eab308);
+  color: #0b0f14;
+  font-size: 9.5px;
+  font-weight: 900;
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.mp-public-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mp-public-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.mp-public-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.mp-public-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(245, 215, 127, 0.22);
+}
+
+.mp-public-item strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.mp-public-item small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.mp-public-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.profile-vip-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(245, 215, 127, 0.14);
+  border: 1px solid rgba(245, 215, 127, 0.42);
+  color: var(--gold-bright);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.profile-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.slots-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.slots-machine-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 22px;
+  background: radial-gradient(circle at 50% 35%, #231238 0%, #0d0816 70%, #06040a 100%);
+  border: 2px solid rgba(245, 215, 127, 0.35);
+}
+
+.slots-paytable-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(245, 215, 127, 0.25);
+  font-size: 12.5px;
+}
+
+.slots-reels-frame {
+  padding: 14px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #5e220d, #2c0e04);
+  border: 2px solid rgba(245, 215, 127, 0.5);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.75);
+}
+
+.slots-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(64px, 110px));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #070b11;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.slot-cell {
+  height: 92px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #162030 0%, #0b111a 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 42px;
+}
+
+.slot-cell.is-win {
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgba(245, 215, 127, 0.25), rgba(16, 185, 129, 0.2));
+  box-shadow: 0 0 18px rgba(245, 215, 127, 0.55);
+}
+
+.slot-cell.is-spinning .slot-icon {
+  animation: slotSpinBlur 0.18s linear infinite;
+}
+
+@keyframes slotSpinBlur {
+  0% { transform: translateY(-6px) scale(0.95); opacity: 0.7; }
+  50% { transform: translateY(6px) scale(1.05); opacity: 1; }
+  100% { transform: translateY(-6px) scale(0.95); opacity: 0.7; }
+}
+
+.slots-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.slots-jackpot-pill,
+.slots-freespins-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(245, 215, 127, 0.14);
+  border: 1px solid rgba(245, 215, 127, 0.42);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+/* ================= BET365 FIRE MULTIPLIERS ================= */
+.fire-hot-spot {
+  background: radial-gradient(circle at 50% 65%, rgba(255, 115, 0, 0.58) 0%, rgba(220, 38, 38, 0.42) 60%, rgba(120, 15, 15, 0.35) 100%) !important;
+  border-color: #ff9f1c !important;
+  box-shadow:
+    inset 0 0 18px rgba(255, 145, 0, 0.85),
+    0 0 18px rgba(255, 69, 0, 0.85),
+    0 0 30px rgba(255, 180, 0, 0.55) !important;
+  animation: fireSpotPulse 0.9s ease-in-out infinite alternate;
+}
+
+.lightning-mult-tag.is-fire {
+  background: linear-gradient(135deg, #ff3b00 0%, #ff8c00 55%, #ffe600 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 0 10px rgba(255, 90, 0, 0.9);
+}
+
+@keyframes fireSpotPulse {
+  0% {
+    box-shadow:
+      inset 0 0 14px rgba(255, 145, 0, 0.78),
+      0 0 14px rgba(255, 69, 0, 0.75);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 24px rgba(255, 200, 40, 0.95),
+      0 0 24px rgba(255, 80, 0, 0.98);
+  }
+}
+
+/* ================= ANIMACIÓN DE FUEGO QUEMÁNDOSE EN EL TABLERO ================= */
+.fire-hot-spot {
+  position: relative;
+  overflow: visible !important;
+  z-index: 4;
+  background: linear-gradient(180deg, rgba(255, 68, 0, 0.42) 0%, rgba(255, 136, 0, 0.62) 55%, rgba(255, 221, 51, 0.72) 100%) !important;
+  animation: fireBurnCell 0.55s ease-in-out infinite alternate !important;
+}
+
+.fire-hot-spot::before {
+  content: "";
+  position: absolute;
+  inset: -12px -3px -2px -3px;
+  border-radius: 8px;
+  background:
+    radial-gradient(ellipse at 25% 90%, rgba(255, 230, 80, 0.92) 0%, rgba(255, 94, 0, 0.78) 45%, transparent 72%),
+    radial-gradient(ellipse at 75% 88%, rgba(255, 210, 60, 0.88) 0%, rgba(235, 45, 0, 0.72) 48%, transparent 75%),
+    radial-gradient(ellipse at 50% 95%, rgba(255, 245, 140, 0.9) 0%, rgba(255, 110, 0, 0.68) 55%, transparent 80%);
+  pointer-events: none;
+  z-index: 0;
+  animation: fireFlamesLick 0.45s ease-in-out infinite alternate;
+}
+
+.fire-hot-spot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(0deg, rgba(255, 215, 0, 0.35) 0%, rgba(255, 69, 0, 0.18) 55%, transparent 100%);
+  pointer-events: none;
+  z-index: 1;
+  animation: fireEmberShimmer 0.7s linear infinite alternate;
+}
+
+@keyframes fireBurnCell {
+  0% {
+    box-shadow:
+      inset 0 0 14px rgba(255, 130, 0, 0.85),
+      0 -4px 14px rgba(255, 90, 0, 0.8),
+      0 0 22px rgba(255, 50, 0, 0.75);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 22px rgba(255, 220, 60, 0.95),
+      0 -8px 22px rgba(255, 145, 0, 0.95),
+      0 0 32px rgba(255, 60, 0, 0.92);
+  }
+}
+
+@keyframes fireFlamesLick {
+  0% {
+    transform: translateY(0px) scaleY(0.96) skewX(-1.5deg);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-4px) scaleY(1.08) skewX(1.5deg);
+    opacity: 1;
+  }
+}
+
+@keyframes fireEmberShimmer {
+  0% { opacity: 0.55; }
+  100% { opacity: 0.95; }
+}
