@@ -1002,6 +1002,9 @@
         this.poker.setRemoteRoom(null, null);
         if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
         const rState = roomState.roulette;
+        if (Array.isArray(rState.lightningNumbers) && rState.lightningNumbers.length > 0 && !this.wheel.isBusy()) {
+          this.applyLightningMap(rState.lightningNumbers);
+        }
         if (rState.statusMsg && !this.wheel.isBusy()) {
           this.croupier.setState('betting', rState.statusMsg);
         }
@@ -1521,6 +1524,9 @@
         this.autoSpinSec = Math.max(0, (this.autoSpinSec ?? 20) - 1);
         if (this.dom.wheelStatusText && this.autoSpinSec > 0) {
           this.dom.wheelStatusText.textContent = `Próxima tirada en ${this.autoSpinSec}s • ¡Hagan sus apuestas!`;
+          if (this.autoSpinSec <= 3 && App.Audio && App.Audio.playCheckTap) {
+            App.Audio.playCheckTap();
+          }
         }
         if (this.autoSpinSec <= 0) {
           this.autoSpinSec = 20;
@@ -1532,7 +1538,7 @@
     handleSpinComplete(winningNumber, totalBet, isRemoteSync = false) {
       let payout = this.table.calculatePayout(winningNumber);
       let lightningHitMult = 0;
-      if (!isRemoteSync && this.lightningEnabled && this.lightningMap.has(winningNumber)) {
+      if (this.lightningEnabled && this.lightningMap.has(winningNumber)) {
         const straightSpot = this.table.spots.get(`straight-${winningNumber}`);
         if (straightSpot && straightSpot.amount > 0) {
           lightningHitMult = this.lightningMap.get(winningNumber);
@@ -1751,6 +1757,11 @@
       if (this.dom.hudProfileName) this.dom.hudProfileName.textContent = name;
       if (this.dom.hudProfileAvatar) {
         this.dom.hudProfileAvatar.innerHTML = this.renderAvatarMarkup(name, avatarImg, 'hud-avatar-img', 'hud-avatar-emoji');
+        const xp = (this.state.stats && this.state.stats.xp) || 0;
+        this.dom.hudProfileAvatar.classList.remove('vip-frame-gold', 'vip-frame-diamond', 'vip-frame-legend');
+        if (xp >= 5000) this.dom.hudProfileAvatar.classList.add('vip-frame-legend');
+        else if (xp >= 1800) this.dom.hudProfileAvatar.classList.add('vip-frame-diamond');
+        else if (xp >= 600) this.dom.hudProfileAvatar.classList.add('vip-frame-gold');
       }
       if (this.dom.mpPlayerName && document.activeElement !== this.dom.mpPlayerName) {
         this.dom.mpPlayerName.value = name;

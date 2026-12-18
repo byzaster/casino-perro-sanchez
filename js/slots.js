@@ -35,7 +35,28 @@
       this.statusMsg = 'Elige tu apuesta y pulsa GIRAR RODILLOS.';
       this.grid = Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => pickSymbol()));
       this.winningCells = new Set();
+      this.syncJackpot();
       this.render();
+    }
+
+    async syncJackpot(delta = 0, reset = false) {
+      try {
+        const res = delta > 0 || reset
+          ? await fetch('/api/slots/jackpot', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ delta, reset })
+            })
+          : await fetch('/api/slots/jackpot', { cache: 'no-store' });
+        if (res.ok) {
+          const d = await res.json();
+          if (typeof d.jackpot === 'number') {
+            this.jackpot = d.jackpot;
+            const jpEl = this.container ? this.container.querySelector('.slots-jackpot-pill strong') : null;
+            if (jpEl) jpEl.textContent = formatEuro(this.jackpot);
+          }
+        }
+      } catch (_) {}
     }
 
     setBet(amt) {
@@ -59,7 +80,9 @@
       if (!isFree) {
         this.bet = stake;
         this.wallet.adjustBalance(-stake);
-        this.jackpot += Math.round(stake * 0.12);
+        const addJp = Math.round(stake * 0.12);
+        this.jackpot += addJp;
+        this.syncJackpot(addJp, false);
       } else {
         this.freeSpins--;
       }
@@ -119,6 +142,7 @@
             totalWin += this.jackpot;
             winNotes.push(`🏆 ¡BOTE PROGRESIVO +${formatEuro(this.jackpot)}!`);
             this.jackpot = 125000;
+            this.syncJackpot(0, true);
           }
         }
       });

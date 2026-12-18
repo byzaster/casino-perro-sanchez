@@ -5061,3 +5061,42 @@ canvas {
 .auth-logged-banner.hidden {
   display: none !important;
 }
+
+/* ================= MARCOS VIP + RESPONSIVE MÓVIL FINO ================= */
+.vip-frame-gold {
+  box-shadow: 0 0 0 2px #f5d77f, 0 0 12px rgba(245, 215, 127, 0.55) !important;
+}
+
+.vip-frame-diamond {
+  box-shadow: 0 0 0 2px #38bdf8, 0 0 14px rgba(56, 189, 248, 0.65) !important;
+}
+
+.vip-frame-legend {
+  box-shadow: 0 0 0 2px #f59e0b, 0 0 18px rgba(255, 115, 0, 0.85) !important;
+}
+
+@media (max-width: 760px) {
+  .poker-table-rim,
+  .bj-table-rim {
+    padding: 10px !important;
+    border-radius: 36px !important;
+  }
+  .poker-table-felt,
+  .bj-felt {
+    padding: 14px 10px !important;
+    border-radius: 28px !important;
+  }
+  .slots-grid {
+    grid-template-columns: repeat(5, minmax(46px, 1fr));
+    gap: 6px;
+    padding: 8px;
+  }
+  .slot-cell {
+    height: 62px;
+    font-size: 28px;
+  }
+  .bj-dealer-station-lg #bj-dealer-canvas {
+    width: 240px;
+    height: 155px;
+  }
+}

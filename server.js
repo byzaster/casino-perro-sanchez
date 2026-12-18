@@ -125,6 +125,27 @@ function generateCode() {
   return rooms.has(out) ? generateCode() : out;
 }
 
+let globalSlotsJackpot = 125000;
+
+function rollServerLightningNumbers() {
+  const count = 3 + crypto.randomInt(2);
+  const fireMults = [250, 500];
+  const allMults = [50, 100, 250, 500];
+  const chosen = [];
+  const used = new Set();
+  while (chosen.length < count) {
+    const n = 1 + crypto.randomInt(36);
+    if (!used.has(n)) {
+      used.add(n);
+      chosen.push(n);
+    }
+  }
+  return chosen.map((num, idx) => [
+    num,
+    idx < 2 ? fireMults[crypto.randomInt(fireMults.length)] : allMults[crypto.randomInt(allMults.length)]
+  ]);
+}
+
 function createShuffledDeck(handNum) {
   const deck = [];
   let idx = 0;
@@ -298,6 +319,7 @@ function createRoomState(mode, hostName, hostBalance, hostMeta = {}) {
       winningNumber: null,
       winIdx: null,
       history: [],
+      lightningNumbers: rollServerLightningNumbers(),
       statusMsg: 'Mesa compartida lista. Todos apuestan sobre la misma tirada.'
     },
     // Estado Blackjack multijugador
@@ -397,6 +419,7 @@ function sanitizeRoomForPlayer(room, viewerId) {
       winningNumber: room.roulette.winningNumber,
       winIdx: room.roulette.winIdx,
       history: room.roulette.history,
+      lightningNumbers: Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : [],
       statusMsg: room.roulette.statusMsg
     },
     blackjack: room.blackjack ? {
@@ -1023,6 +1046,25 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (pathname === '/api/slots/jackpot' && req.method === 'GET') {
+    return sendJson(res, 200, { jackpot: globalSlotsJackpot });
+  }
+
+  if (pathname === '/api/slots/jackpot' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      if (body.reset) {
+        globalSlotsJackpot = 125000;
+      } else {
+        const delta = Math.max(0, Math.min(50000, Math.round(Number(body.delta) || 0)));
+        globalSlotsJackpot += delta;
+      }
+      return sendJson(res, 200, { jackpot: globalSlotsJackpot });
+    } catch (_) {
+      return sendJson(res, 400, { error: 'Petición inválida' });
+    }
+  }
+
   if (pathname === '/api/rooms/public' && req.method === 'GET') {
     const list = [];
     for (const room of rooms.values()) {
@@ -1301,6 +1343,7 @@ const server = http.createServer(async (req, res) => {
           if (room.roulette.history.length > 18) room.roulette.history.length = 18;
 
           const winners = [];
+          const lMap = new Map(Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : []);
           room.players.forEach((p) => {
             let staked = 0;
             let payout = 0;
@@ -1308,7 +1351,9 @@ const server = http.createServer(async (req, res) => {
               staked += b.amount;
               if (b.numbers.includes(winningNumber)) {
                 const isGreenZero = b.id === 'straight-0' || (b.numbers.length === 1 && Number(b.numbers[0]) === 0);
-                payout += isGreenZero ? Math.round(b.amount * 500) : Math.round(b.amount * (36 / b.numbers.length));
+                const isStraightHit = b.id === `straight-${winningNumber}` || (b.numbers.length === 1 && Number(b.numbers[0]) === winningNumber);
+                const lMult = isStraightHit && lMap.has(winningNumber) ? lMap.get(winningNumber) : 0;
+                payout += isGreenZero ? Math.round(b.amount * 500) : lMult > 0 ? Math.round(b.amount * lMult) : Math.round(b.amount * (36 / b.numbers.length));
               }
             });
             if (payout > 0) {
@@ -1318,6 +1363,7 @@ const server = http.createServer(async (req, res) => {
             p.rouletteBets = {};
           });
 
+          room.roulette.lightningNumbers = rollServerLightningNumbers();
           room.roulette.statusMsg =
             winners.length > 0
               ? `Número ${winningNumber}. Ganadores: ${winners.join(', ')}`
@@ -1393,7 +1439,7 @@ const server = http.createServer(async (req, res) => {
               creditPlayerPayout(p, ret, bet, p.autoVaultPoker !== false);
               summaries.push(`${p.name}: +${ret} €`);
             }
-            syncAccountFromPlayer(p);
+            syncPlayerToProfile(p);
           });
           bj.stage = 'done';
           bj.statusMsg = summaries.length > 0 ? `Ronda cerrada • ${summaries.join(' • ')}` : `Crupier sacó ${dScore}. Hagan sus apuestas.`;
