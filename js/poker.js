@@ -580,16 +580,20 @@
     }
 
     getCashBlindsForMode(mode) {
+      if (mode === 'cash1m') return [1000000, 2000000];
+      if (mode === 'cash500k') return [500000, 1000000];
+      if (mode === 'cash10k') return [10000, 20000];
+      if (mode === 'cash5k') return [5000, 10000];
       if (mode === 'cashvip') return [500, 1000];
       if (mode === 'cash5') return [100, 200];
       return [25, 50];
     }
 
     createDefaultSoloTable(mode) {
-      const isFive = mode === 'cash5' || mode === 'cashvip' || mode === 'sng' || mode === 'mtt';
+      const isFive = ['cash5', 'cashvip', 'cash5k', 'cash10k', 'cash500k', 'cash1m', 'sng', 'mtt'].includes(mode);
       const isTourney = mode === 'sng' || mode === 'mtt';
-      const botStack = isTourney ? 10000 : 500000;
       const [sb, bb] = isTourney ? [10, 20] : this.getCashBlindsForMode(mode);
+      const botStack = isTourney ? 10000 : Math.max(500000, bb * 100);
       const basePlayers = [
         { id: 'user', avatar: 'TÚ', name: 'Tú', isHuman: true, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 0, eliminated: false },
         { id: 'bot1', avatar: 'S', name: 'Sofía (VIP)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: botStack, eliminated: false },
@@ -774,7 +778,7 @@
 
     findNextMyTurnMode(excludeMode = null) {
       const candidates = [];
-      const allModes = ['cash', 'cash5', 'cashvip', 'sng', 'mtt'];
+      const allModes = ['cash', 'cash5', 'cashvip', 'cash5k', 'cash10k', 'cash500k', 'cash1m', 'sng', 'mtt'];
       allModes.forEach((m) => {
         if (m === excludeMode) return;
         if (!this.isModeMyTurn(m)) return;
@@ -1079,7 +1083,7 @@
 
     getOtherTablesAllocated(excludeMode) {
       let sum = 0;
-      ['cash', 'cash5', 'cashvip'].forEach((m) => {
+      ['cash', 'cash5', 'cashvip', 'cash5k', 'cash10k', 'cash500k', 'cash1m'].forEach((m) => {
         if (m !== excludeMode && typeof this.tableBuyInCaps[m] === 'number') {
           sum += Math.max(0, this.tableBuyInCaps[m]);
         }
@@ -1412,11 +1416,11 @@
 
     getBotProfile(bot) {
       const id = (bot && bot.id) || '';
-      if (id === 'bot1') return { agg: 0.62, bluff: 0.1, tightness: 0.06 };   // Sofía (VIP): sólida y agresiva
-      if (id === 'bot2') return { agg: 0.55, bluff: 0.16, tightness: 0.02 };  // Carlos (Pro): equilibrado GTO
-      if (id === 'bot3') return { agg: 0.72, bluff: 0.2, tightness: -0.02 };  // Elena (Shark): muy agresiva
-      if (id === 'bot4') return { agg: 0.68, bluff: 0.28, tightness: -0.04 }; // Lucas (Bluff): farolero inteligente
-      return { agg: 0.58, bluff: 0.15, tightness: 0 };
+      if (id === 'bot1') return { agg: 0.42, bluff: 0.06, tightness: 0.02 };  // Sofía (VIP): sólida equilibrada
+      if (id === 'bot2') return { agg: 0.38, bluff: 0.09, tightness: 0.0 };   // Carlos (Pro): nivel medio clásico
+      if (id === 'bot3') return { agg: 0.52, bluff: 0.12, tightness: -0.02 }; // Elena (Shark): algo agresiva
+      if (id === 'bot4') return { agg: 0.46, bluff: 0.16, tightness: -0.03 }; // Lucas (Bluff): farolero moderado
+      return { agg: 0.42, bluff: 0.09, tightness: 0 };
     }
 
     executeBotMove(bot) {
@@ -1488,21 +1492,21 @@
         }
       } else {
         const stackRatio = toCall / Math.max(1, bot.virtualStack);
-        const needToCall = potOdds + 0.06 + prof.tightness;
+        const needToCall = potOdds + 0.02 + prof.tightness;
 
         // Re-subida fuerte o Push con pocas ciegas
-        if (isShortStack && strength > 0.66 + prof.tightness && roll < prof.agg + 0.2) {
+        if (isShortStack && strength > 0.68 + prof.tightness && roll < prof.agg + 0.15) {
           doRaise(bot.virtualStack, 'All-In');
-        } else if (strength > 0.78 && roll < prof.agg && bot.virtualStack > toCall + this.bigBlind * 2) {
-          doRaise(calcRaiseExtra(strength), 'Sube');
-        } else if (strength > 0.45 && roll < prof.bluff * 0.55 && stackRatio < 0.3 && bot.virtualStack > toCall + this.bigBlind * 3) {
-          // Semi-farol / 3-bet light ocasional
-          doRaise(calcRaiseExtra(0.45), 'Sube');
-        } else if (strength >= needToCall || (stackRatio < 0.08 && strength > 0.34)) {
+        } else if (strength > 0.80 && roll < prof.agg && bot.virtualStack > toCall + this.bigBlind * 2) {
+          doRaise(calcRaiseExtra(strength * 0.85), 'Sube');
+        } else if (strength > 0.48 && roll < prof.bluff * 0.4 && stackRatio < 0.25 && bot.virtualStack > toCall + this.bigBlind * 3) {
+          // Semi-farol moderado
+          doRaise(calcRaiseExtra(0.35), 'Sube');
+        } else if (strength >= needToCall || (stackRatio < 0.1 && strength > 0.30)) {
           doCall();
-        } else if (stackRatio > 0.35 && strength < 0.58 + prof.tightness) {
+        } else if (stackRatio > 0.40 && strength < 0.52 + prof.tightness) {
           doFold();
-        } else if (strength < 0.38 + prof.tightness && roll > 0.18) {
+        } else if (strength < 0.34 + prof.tightness && roll > 0.22) {
           doFold();
         } else {
           doCall();
@@ -2306,9 +2310,13 @@
         ? `
           <div class="poker-mode-bar">
             <div class="poker-mode-pills" role="tablist" aria-label="Lista de mesas de Póker">
-              <button class="poker-mode-pill ${this.soloMode === 'cash' ? 'active' : ''} ${pillTurnCls('cash')}" data-poker-mode="cash" type="button">💵 Cash 3-Max ${pillTag('cash')}</button>
-              <button class="poker-mode-pill ${this.soloMode === 'cash5' ? 'active' : ''} ${pillTurnCls('cash5')}" data-poker-mode="cash5" type="button">💵 Cash 5-Max ${pillTag('cash5')}</button>
-              <button class="poker-mode-pill ${this.soloMode === 'cashvip' ? 'active' : ''} ${pillTurnCls('cashvip')}" data-poker-mode="cashvip" type="button">💎 Cash VIP ${pillTag('cashvip')}</button>
+              <button class="poker-mode-pill ${this.soloMode === 'cash' ? 'active' : ''} ${pillTurnCls('cash')}" data-poker-mode="cash" type="button">💵 25/50 ${pillTag('cash')}</button>
+              <button class="poker-mode-pill ${this.soloMode === 'cash5' ? 'active' : ''} ${pillTurnCls('cash5')}" data-poker-mode="cash5" type="button">💵 100/200 ${pillTag('cash5')}</button>
+              <button class="poker-mode-pill ${this.soloMode === 'cashvip' ? 'active' : ''} ${pillTurnCls('cashvip')}" data-poker-mode="cashvip" type="button">💎 500/1K ${pillTag('cashvip')}</button>
+              <button class="poker-mode-pill ${this.soloMode === 'cash5k' ? 'active' : ''} ${pillTurnCls('cash5k')}" data-poker-mode="cash5k" type="button">🔥 5K/10K ${pillTag('cash5k')}</button>
+              <button class="poker-mode-pill ${this.soloMode === 'cash10k' ? 'active' : ''} ${pillTurnCls('cash10k')}" data-poker-mode="cash10k" type="button">🔥 10K/20K ${pillTag('cash10k')}</button>
+              <button class="poker-mode-pill ${this.soloMode === 'cash500k' ? 'active' : ''} ${pillTurnCls('cash500k')}" data-poker-mode="cash500k" type="button">👑 500K/1M ${pillTag('cash500k')}</button>
+              <button class="poker-mode-pill ${this.soloMode === 'cash1m' ? 'active' : ''} ${pillTurnCls('cash1m')}" data-poker-mode="cash1m" type="button">👑 1M/2M ${pillTag('cash1m')}</button>
               <button class="poker-mode-pill ${this.soloMode === 'sng' ? 'active' : ''} ${pillTurnCls('sng')}" data-poker-mode="sng" type="button">🏆 Sit &amp; Go ${pillTag('sng')}</button>
               <button class="poker-mode-pill ${this.soloMode === 'mtt' ? 'active' : ''} ${pillTurnCls('mtt')}" data-poker-mode="mtt" type="button">🏟️ Torneo MTT ${pillTag('mtt')}</button>
               ${this.stage !== 'idle' && !isTourney ? `<button id="btn-leave-solo-table" class="btn btn-danger-subtle tourney-leave-btn" type="button">🚪 Abandonar mesa</button>` : ''}
