@@ -5790,3 +5790,19 @@ canvas {
 .roulette-countdown-hud.urgent .roulette-cd-fill {
   background: linear-gradient(90deg, #ef4444, #f97316);
 }
+
+/* ================= CONTADOR GRANDE RULETA ================= */
+.roulette-countdown-hud {
+  padding: 8px 16px !important;
+  gap: 12px !important;
+  border-width: 2px !important;
+}
+
+.roulette-cd-text {
+  font-size: 14.5px !important;
+}
+
+.roulette-cd-track {
+  width: 110px !important;
+  height: 9px !important;
+}
