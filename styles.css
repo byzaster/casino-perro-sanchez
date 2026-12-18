@@ -5968,6 +5968,20 @@ body,
 }
 
 .poker-community-cards {
-  min-height: 82px !important;
+  min-height: 90px !important;
   align-items: center;
+}
+
+.poker-table-felt {
+  min-height: 560px !important;
+  justify-content: space-between !important;
+}
+
+.poker-table-felt .seat-cards,
+.poker-table-felt .poker-seat-cards {
+  min-height: 62px !important;
+}
+
+.poker-table-felt .seat-chips {
+  min-height: 24px !important;
 }
