@@ -1565,8 +1565,8 @@ const server = http.createServer(async (req, res) => {
         Object.values(player.rouletteBets).forEach((b) => { refund += b.amount; });
         player.balance += refund;
         player.rouletteBets = {};
-      } else if (action === 'roulette_spin' && !room.roulette.spinning) {
-        triggerMultiplayerRouletteSpin(room, `${player.name}`);
+      } else if (action === 'roulette_spin') {
+        // En multijugador solo gira el crupier automáticamente cada 20 segundos
       } else if (room.mode === 'blackjack') {
         const bj = room.blackjack;
         const bjBuildShoe = () => {
