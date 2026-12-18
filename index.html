@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruleta Europea En Vivo — Casino Perro Sánchez</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra superior en tiempo real -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">✦</div>
+        <div class="brand-text">
+          <span class="brand-title">CASINO PERRO SÁNCHEZ</span>
+          <span class="brand-sub">Ruleta Europea • Mesa VIP</span>
+        </div>
+        <span class="live-pill" title="Mesa activa en tiempo real">
+          <span class="live-dot"></span>
+          EN VIVO
+        </span>
+      </div>
+
+      <div class="history-wrap" aria-label="Últimos números">
+        <span class="history-label">Historial</span>
+        <div id="history-strip" class="history-strip"></div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-box">
+          <span class="stat-label">Saldo</span>
+          <span id="balance-value" class="stat-value gold">1.000 €</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">En mesa</span>
+          <span id="bet-total-value" class="stat-value">0 €</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Bóveda</span>
+          <span id="vault-value" class="stat-value emerald">0 €</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Último premio</span>
+          <span id="last-win-value" class="stat-value win">0 €</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-open-profile" class="profile-hud-btn" type="button" title="Editar tu nombre y foto de perfil">
+          <span id="hud-profile-avatar" class="hud-profile-avatar">J1</span>
+          <span id="hud-profile-name" class="hud-profile-name">Jugador 1</span>
+        </button>
+        <button id="btn-claim-bonus" class="btn btn-bonus ready" type="button" title="Reclama 5.000 € cada 5 minutos (ilimitado)">
+          🎁 Reclamar 5.000 €
+        </button>
+        <button id="btn-cashier" class="btn btn-gold-outline" type="button" title="Bóveda para guardar o recuperar tus ganancias y reclamar bonus">
+          <span class="btn-icon">◈</span> Bóveda / Bonus
+        </button>
+        <button id="btn-sound" class="btn btn-icon-only" type="button" aria-label="Activar o silenciar sonido" title="Sonido activado">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- Selector de sección: Ruleta | Póker | Apuestas Deportivas | Multijugador -->
+    <nav class="game-nav" aria-label="Secciones del casino">
+      <button class="game-tab active" data-view="roulette" type="button">
+        <span>🎡</span> Ruleta En Vivo
+      </button>
+      <button class="game-tab" data-view="poker" type="button">
+        <span>🃏</span> Póker Texas Hold'em
+      </button>
+      <button class="game-tab" data-view="blackjack" type="button">
+        <span>🂡</span> Blackjack 21
+      </button>
+      <button id="btn-open-multiplayer" class="btn btn-gold-outline nav-mp-btn" type="button" title="Crea o únete a una sala con código para jugar 1v1, 2v2, hasta 5 jugadores o Ruleta">
+        🌐 Multijugador (Salas)
+      </button>
+      <button id="btn-open-leaderboard" class="btn btn-gold-outline nav-theme-btn" type="button" title="Ranking global de jugadores y misiones diarias">
+        🏆 Top / Misiones
+      </button>
+      <button id="btn-open-themes" class="btn btn-gold-outline nav-theme-btn" type="button" title="Personaliza el color de la mesa y las cartas (10 estilos cada uno)">
+        🎨 Mesa y Cartas
+      </button>
+      <div id="online-players-bar" class="nav-online-box" title="Jugadores conectados ahora en la plataforma y en salas multijugador">
+        <span class="live-dot small"></span>
+        <span id="online-count-label">Conectados (1):</span>
+        <div id="online-players-list" class="online-players-list"></div>
+      </div>
+    </nav>
+
+    <!-- Barra de sala multijugador activa -->
+    <div id="mp-room-banner" class="mp-room-banner hidden" role="status" aria-live="polite">
+      <div class="mp-room-left">
+        <span class="live-pill"><span class="live-dot"></span> SALA ACTIVA</span>
+        <strong id="mp-room-code-badge" class="mp-code-badge">------</strong>
+        <span id="mp-room-mode-label" class="mp-mode-label">Póker 1 vs 1</span>
+      </div>
+      <div id="mp-players-pills" class="mp-players-pills"></div>
+      <div class="mp-room-actions">
+        <button id="btn-mp-copy-code" class="btn btn-subtle" type="button">📋 Copiar código</button>
+        <button id="btn-mp-copy-link" class="btn btn-subtle" type="button">🔗 Copiar enlace</button>
+        <button id="btn-mp-leave" class="btn btn-danger-subtle" type="button">Salir</button>
+      </div>
+    </div>
+
+    <!-- ==================== VISTA 1: RULETA EN VIVO ==================== -->
+    <div id="view-roulette" class="game-view active">
+    <!-- Escenario principal + Panel lateral para añadir dinero (€) -->
+    <div class="stage-layout">
+      <!-- Escenario unificado en vivo: Dealer HD tirando de la ruleta + Ruleta 3D equilibrada -->
+      <main class="panel live-stage-panel" aria-label="Mesa de ruleta en vivo con crupier">
+        <div class="stage-header">
+          <div class="studio-tag">
+            <span class="live-dot small"></span>
+            <span>CRUPIER EN DIRECTO • MESA VIP</span>
+            <span id="phase-badge" class="phase-badge phase-betting">Hagan sus apuestas</span>
+          </div>
+          <div class="wheel-meta-right">
+            <span class="wheel-title">CILINDRO EUROPEO (0–36)</span>
+            <span id="wheel-status-text" class="wheel-status">Listo para lanzar</span>
+          </div>
+        </div>
+
+        <div class="stage-viewport">
+          <canvas id="stage-canvas"></canvas>
+
+          <!-- Controles y diálogo del crupier en el lateral izquierdo -->
+          <div class="dealer-hud-overlay">
+            <div id="croupier-speech" class="croupier-speech" role="status" aria-live="polite">
+              <span class="speech-speaker">Crupier Mateo</span>
+              <p id="croupier-speech-text">Buenas noches. Coloca tus fichas y pídeme que tire de la ruleta cuando estés listo.</p>
+            </div>
+
+            <button id="btn-spin" class="btn btn-spin" type="button">
+              <span class="spin-btn-label">Pedir tirada • Girar ruleta</span>
+            </button>
+            <p class="croupier-hint">Clic izq: apostar &nbsp;|&nbsp; Clic der: recuperar ficha &nbsp;|&nbsp; Bonus 5.000 € cada 5 min (ilimitado)</p>
+          </div>
+
+          <!-- Banner de resultado sobre la zona derecha -->
+          <div id="result-banner" class="result-banner hidden" aria-live="polite">
+            <div id="result-number-badge" class="result-number-badge">0</div>
+            <div class="result-details">
+              <span id="result-meta" class="result-meta">Cero • Verde</span>
+              <span id="result-payout" class="result-payout"></span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Zona inferior: Controles de fichas y tapete de apuestas -->
+    <section class="panel betting-panel" aria-label="Mesa de apuestas">
+      <div class="betting-toolbar">
+        <div class="chips-section">
+          <span class="toolbar-label">Fichas:</span>
+          <div id="chip-rack" class="chip-rack" role="radiogroup" aria-label="Valor de ficha">
+            <button class="chip chip-1" data-value="1" type="button"><span>1€</span></button>
+            <button class="chip chip-5" data-value="5" type="button"><span>5€</span></button>
+            <button class="chip chip-25 active" data-value="25" type="button"><span>25€</span></button>
+            <button class="chip chip-100" data-value="100" type="button"><span>100</span></button>
+            <button class="chip chip-500" data-value="500" type="button"><span>500</span></button>
+            <button class="chip chip-1000" data-value="1000" type="button"><span>1K</span></button>
+          </div>
+
+          <div class="custom-chip-box">
+            <input id="custom-chip-input" type="number" min="1" step="1" placeholder="Libre €" aria-label="Cantidad personalizada de ficha" />
+            <button id="btn-set-custom-chip" class="btn btn-subtle" type="button" title="Usar esta cantidad como ficha">Fijar</button>
+            <button id="btn-all-in-chip" class="btn btn-subtle gold-text" type="button" title="Apostar todo tu saldo en el próximo clic">All-In</button>
+          </div>
+        </div>
+
+        <div class="table-actions">
+          <button id="btn-remove-mode" class="btn btn-subtle" type="button" aria-pressed="false" title="Activa para quitar fichas con clic izquierdo">
+            − Quitar ficha
+          </button>
+          <button id="btn-undo" class="btn btn-subtle" type="button" title="Deshacer última apuesta y recuperar ficha">
+            ↶ Deshacer
+          </button>
+          <button id="btn-clear" class="btn btn-danger-subtle" type="button" title="Recuperar todas las fichas de la mesa a tu saldo">
+            ✕ Recuperar todo
+          </button>
+          <button id="btn-repeat" class="btn btn-subtle" type="button" title="Repetir apuestas de la ronda anterior">
+            ↻ Repetir
+          </button>
+          <button id="btn-double" class="btn btn-subtle" type="button" title="Doblar todas las apuestas actuales en mesa">
+            ×2 Doblar
+          </button>
+          <button id="btn-autovault-roulette" class="btn btn-subtle autovault-on" type="button" aria-pressed="true" title="Si está activo, tus ganancias netas al acertar se envían automáticamente a la Bóveda">
+            🏦 Auto-Bóveda: SÍ
+          </button>
+        </div>
+      </div>
+
+      <div class="racetrack-bar">
+        <div class="racetrack-sectors" aria-label="Apuestas rápidas Racetrack">
+          <span class="racetrack-label">🏇 Racetrack:</span>
+          <button class="btn btn-subtle racetrack-btn" data-sector="voisins" type="button">Voisins du Zéro</button>
+          <button class="btn btn-subtle racetrack-btn" data-sector="tiers" type="button">Tiers</button>
+          <button class="btn btn-subtle racetrack-btn" data-sector="orphelins" type="button">Orphelins</button>
+          <button class="btn btn-subtle racetrack-btn" data-sector="zero" type="button">Vecinos del 0</button>
+        </div>
+        <div id="roulette-hotcold" class="hotcold-strip">
+          <span class="hotcold-tag">🔥 Calientes: <strong>—</strong></span>
+          <span class="hotcold-tag">❄️ Fríos: <strong>—</strong></span>
+        </div>
+      </div>
+
+      <div class="felt-wrapper">
+        <div id="betting-table" class="betting-table" aria-label="Tapete de ruleta europea">
+          <!-- Se construye dinámicamente desde js/betting.js -->
+        </div>
+        <div id="bet-tooltip" class="bet-tooltip hidden" role="tooltip"></div>
+      </div>
+
+      <div class="payout-legend" aria-label="Tabla de pagos de Ruleta Europea">
+        <span><strong class="emerald">Verde (0):</strong> x500</span>
+        <span><strong>Pleno (1–36):</strong> 35:1</span>
+        <span><strong>Caballo:</strong> 17:1</span>
+        <span><strong>Calle:</strong> 11:1</span>
+        <span><strong>Cuadro:</strong> 8:1</span>
+        <span><strong>Docena / Columna:</strong> 2:1</span>
+        <span><strong>Rojo / Negro / Par / Impar / 1–18 / 19–36:</strong> 1:1</span>
+      </div>
+    </section>
+    </div>
+
+    <!-- ==================== VISTA 2: PÓKER TEXAS HOLD'EM ==================== -->
+    <div id="view-poker" class="game-view hidden" aria-label="Mesa de Póker Texas Hold'em"></div>
+
+    <!-- ==================== VISTA 3: BLACKJACK 21 ==================== -->
+    <div id="view-blackjack" class="game-view hidden" aria-label="Mesa de Blackjack 21"></div>
+  </div>
+
+  <!-- Modal Cajero / Bóveda -->
+  <div id="cashier-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cashier-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="cashier-title">Bóveda y Reclamo de Fichas</h2>
+          <p class="modal-subtitle">Reclama 5.000 € cada 5 min sin límite diario. Protege y recupera tus ganancias en la Bóveda.</p>
+        </div>
+        <button id="btn-close-cashier" class="btn btn-icon-only" type="button" aria-label="Cerrar bóveda">✕</button>
+      </div>
+
+      <div class="modal-balances">
+        <div class="modal-bal-box">
+          <span>Saldo disponible en mesa</span>
+          <strong id="modal-balance-value" class="gold">1.000 €</strong>
+        </div>
+        <div class="modal-bal-box">
+          <span>Guardado en Bóveda</span>
+          <strong id="modal-vault-value" class="emerald">0 €</strong>
+        </div>
+      </div>
+
+      <div class="modal-bonus-card">
+        <div class="modal-bonus-info">
+          <span class="modal-bonus-title">Bonus cada 5 minutos (ilimitado)</span>
+          <span id="modal-bonus-status" class="modal-bonus-status">Disponible ahora: +5.000 €</span>
+        </div>
+        <button id="btn-modal-claim-bonus" class="btn btn-bonus ready" type="button">
+          🎁 Reclamar 5.000 €
+        </button>
+      </div>
+
+      <div class="modal-section">
+        <h3>Bóveda (Guardar o recuperar tus fichas ganadas)</h3>
+        <div class="custom-cashier-row">
+          <input id="cashier-custom-amount" type="number" min="1" step="1" placeholder="Cantidad a mover (€)..." aria-label="Cantidad a guardar o retirar de la bóveda" />
+          <button id="btn-deposit-custom" class="btn btn-subtle" type="button">Guardar cantidad</button>
+        </div>
+        <div class="vault-actions-grid">
+          <button id="btn-deposit-half" class="btn btn-subtle" type="button">Guardar 50% en bóveda</button>
+          <button id="btn-deposit-all" class="btn btn-subtle" type="button">Guardar todo en bóveda</button>
+          <button id="btn-withdraw-custom" class="btn btn-subtle" type="button">Retirar cantidad indicada</button>
+          <button id="btn-withdraw-all" class="btn btn-subtle emerald-text" type="button">Retirar todo a mesa</button>
+        </div>
+        <div class="modal-autovault-row">
+          <button id="btn-modal-autovault-roulette" class="btn btn-subtle autovault-on" type="button" aria-pressed="true">
+            🎡 Auto-Bóveda Ruleta: SÍ
+          </button>
+          <button id="btn-modal-autovault-poker" class="btn btn-subtle autovault-on" type="button" aria-pressed="true">
+            🃏 Auto-Bóveda Póker: SÍ
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="croupier-hint">Solo se juega con fichas reclamadas (máx. 25/día × 1.000 €), ganadas o guardadas en Bóveda.</span>
+        <button id="btn-done-cashier" class="btn btn-gold" type="button">Volver a la mesa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Multijugador (Salas con código: 1v1, 2v2 y Ruleta) -->
+  <div id="multiplayer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mp-title">
+    <div class="modal-card mp-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="mp-title">Salas Multijugador en Vivo</h2>
+          <p class="modal-subtitle">Crea una sala y comparte el código para jugar con tu familia o amigos a distancia.</p>
+        </div>
+        <button id="btn-close-mp" class="btn btn-icon-only" type="button" aria-label="Cerrar multijugador">✕</button>
+      </div>
+
+      <div class="modal-section">
+        <div class="mp-profile-row">
+          <label class="mp-field-label" for="mp-player-name">Tu nombre en la mesa</label>
+          <button id="btn-mp-open-profile" class="btn btn-subtle mp-photo-shortcut" type="button">📷 Cambiar foto y perfil</button>
+        </div>
+        <input id="mp-player-name" class="mp-text-input" type="text" maxlength="18" placeholder="Ej: Mateo, Papá..." value="Jugador 1" />
+      </div>
+
+      <div class="mp-two-cols">
+        <div class="mp-box">
+          <h3>Crear sala nueva</h3>
+          <div class="mp-mode-list" role="radiogroup" aria-label="Modo de juego multijugador">
+            <button class="mp-mode-btn active" data-mode="poker-1v1" type="button">
+              <strong>🃏 Póker 1 vs 1</strong>
+              <small>Duelo directo (2 jugadores)</small>
+            </button>
+            <button class="mp-mode-btn" data-mode="poker-2v2" type="button">
+              <strong>🤝 Póker 2 vs 2</strong>
+              <small>Por parejas: Dorado vs Esmeralda (4 jugadores)</small>
+            </button>
+            <button class="mp-mode-btn" data-mode="poker-5p" type="button">
+              <strong>👥 Póker hasta 5 jugadores</strong>
+              <small>Mesa abierta para 2 a 5 personas reales</small>
+            </button>
+            <button class="mp-mode-btn" data-mode="poker-sng" type="button">
+              <strong>🏆 Sit &amp; Go Multijugador</strong>
+              <small>Torneo rápido por código (2–5 jugadores)</small>
+            </button>
+            <button class="mp-mode-btn" data-mode="roulette" type="button">
+              <strong>🎡 Ruleta Compartida</strong>
+              <small>Misma mesa y tirada en vivo (hasta 6)</small>
+            </button>
+          </div>
+          <button id="btn-mp-fourcolor" class="btn btn-subtle autovault-on mp-full-btn" type="button" aria-pressed="true">
+            ♠♥♦♣ Baraja 4 colores (para la sala): SÍ
+          </button>
+          <button id="btn-mp-create" class="btn btn-gold mp-full-btn" type="button">Crear sala y generar código</button>
+        </div>
+
+        <div class="mp-box">
+          <h3>Unirse con código</h3>
+          <p class="mp-join-hint">Pide el código de 6 letras a quien creó la sala e introdúcelo aquí:</p>
+          <input id="mp-join-code" class="mp-code-input" type="text" maxlength="8" placeholder="EJ: ROY482" aria-label="Código de sala" />
+          <button id="btn-mp-join" class="btn btn-bonus ready mp-full-btn" type="button">Entrar en la sala</button>
+        </div>
+      </div>
+
+      <p id="mp-modal-error" class="mp-error hidden"></p>
+    </div>
+  </div>
+
+  <!-- Modal Temas (10 entornos de mesa y 10 barajas de cartas) -->
+  <div id="theme-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="theme-title">
+    <div class="modal-card theme-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="theme-title">Personalizar Mesa y Cartas (10 × 10)</h2>
+          <p class="modal-subtitle">Se aplica al instante tanto en Solo como en tus partidas Multijugador.</p>
+        </div>
+        <button id="btn-close-themes" class="btn btn-icon-only" type="button" aria-label="Cerrar personalización">✕</button>
+      </div>
+
+      <div class="theme-sections">
+        <div class="modal-section">
+          <h3>Color y Entorno de la Mesa (10 variaciones)</h3>
+          <div id="theme-table-grid" class="theme-grid"></div>
+        </div>
+
+        <div class="modal-section">
+          <h3>Estilo y Color de las Cartas (10 variaciones)</h3>
+          <div class="fourcolor-row">
+            <button id="btn-toggle-fourcolor" class="btn btn-subtle autovault-on" type="button" aria-pressed="true">
+              ♠♥♦♣ Baraja 4 colores (PokerStars): SÍ
+            </button>
+          </div>
+          <div id="theme-cards-grid" class="theme-grid"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="croupier-hint">Tu elección se guarda automáticamente en el navegador.</span>
+        <button id="btn-done-themes" class="btn btn-gold" type="button">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Perfil de Jugador (Nombre y Foto) -->
+  <div id="profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+    <div class="modal-card profile-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="profile-title">Tu Perfil de Jugador</h2>
+          <p class="modal-subtitle">Personaliza tu nombre y tu foto para que todos te vean más grande en la mesa.</p>
+        </div>
+        <button id="btn-close-profile" class="btn btn-icon-only" type="button" aria-label="Cerrar perfil">✕</button>
+      </div>
+
+      <div class="profile-preview-card">
+        <div id="profile-preview-avatar" class="profile-preview-avatar">J1</div>
+        <div class="profile-preview-info">
+          <span class="stat-label">Vista previa en la mesa</span>
+          <strong id="profile-preview-name" class="profile-preview-name">Jugador 1</strong>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <label class="mp-field-label" for="profile-name-input">Tu nombre (máx. 18 caracteres)</label>
+        <input id="profile-name-input" class="mp-text-input" type="text" maxlength="18" placeholder="Escribe tu nombre..." value="Jugador 1" />
+      </div>
+
+      <div class="modal-section">
+        <h3>Foto de perfil</h3>
+        <input id="profile-photo-file" type="file" accept="image/*" hidden />
+        <div class="profile-photo-actions">
+          <button id="btn-upload-photo" class="btn btn-gold-outline" type="button">📷 Subir foto desde galería / PC</button>
+          <button id="btn-clear-photo" class="btn btn-danger-subtle" type="button">✕ Usar iniciales</button>
+        </div>
+        <div class="profile-presets-grid" aria-label="Avatares rápidos de casino">
+          <button class="profile-preset-btn" data-preset="👑" type="button" title="Corona VIP">👑</button>
+          <button class="profile-preset-btn" data-preset="😎" type="button" title="Gafas Pro">😎</button>
+          <button class="profile-preset-btn" data-preset="🦁" type="button" title="León">🦁</button>
+          <button class="profile-preset-btn" data-preset="🦊" type="button" title="Zorro">🦊</button>
+          <button class="profile-preset-btn" data-preset="🐉" type="button" title="Dragón">🐉</button>
+          <button class="profile-preset-btn" data-preset="💎" type="button" title="Diamante">💎</button>
+          <button class="profile-preset-btn" data-preset="♠️" type="button" title="As de Picas">♠️</button>
+          <button class="profile-preset-btn" data-preset="🎩" type="button" title="Sombrero VIP">🎩</button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="profile-footer-left">
+          <span class="croupier-hint">Se actualiza al instante en Solo y Multijugador.</span>
+          <button id="btn-open-auth" class="btn btn-subtle" type="button">🔐 Cuenta: <span id="profile-account-label">Invitado</span></button>
+        </div>
+        <button id="btn-save-profile" class="btn btn-gold" type="button">Guardar perfil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Cuenta / Registro e Inicio de Sesión -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="modal-card auth-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="auth-title">Tu Cuenta de Casino Perro Sánchez</h2>
+          <p class="modal-subtitle">Regístrate o inicia sesión para guardar tus fichas, bóveda, foto y nombre aunque cambie el enlace.</p>
+        </div>
+        <button id="btn-close-auth" class="btn btn-icon-only" type="button" aria-label="Cerrar cuenta">✕</button>
+      </div>
+
+      <div id="auth-logged-banner" class="auth-logged-banner hidden">
+        <div>
+          <span class="stat-label">Sesión activa</span>
+          <strong id="auth-active-user" class="gold">@usuario</strong>
+        </div>
+        <button id="btn-auth-logout" class="btn btn-danger-subtle" type="button">Cerrar sesión</button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-auth-login" class="auth-tab active" type="button">Iniciar Sesión</button>
+        <button id="tab-auth-register" class="auth-tab" type="button">Crear Cuenta</button>
+      </div>
+
+      <div class="modal-section auth-form-fields">
+        <label class="mp-field-label" for="auth-username-input">Usuario (3–18 caracteres)</label>
+        <input id="auth-username-input" class="mp-text-input" type="text" maxlength="18" autocomplete="username" placeholder="Ej: mateo, papa..." />
+
+        <label class="mp-field-label" for="auth-password-input">Contraseña o PIN (mín. 4 caracteres)</label>
+        <input id="auth-password-input" class="mp-text-input" type="password" maxlength="40" autocomplete="current-password" placeholder="••••••••" />
+
+        <div id="auth-displayname-wrap" class="auth-displayname-wrap hidden">
+          <label class="mp-field-label" for="auth-displayname-input">Nombre visible en mesa (opcional)</label>
+          <input id="auth-displayname-input" class="mp-text-input" type="text" maxlength="18" placeholder="Ej: Mateo VIP" />
+        </div>
+      </div>
+
+      <p id="auth-error" class="mp-error hidden"></p>
+
+      <div class="modal-footer auth-footer">
+        <button id="btn-auth-guest" class="btn btn-subtle" type="button">Seguir sin cuenta (solo local)</button>
+        <button id="btn-auth-submit" class="btn btn-gold" type="button">Entrar en mi cuenta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ranking Global y Misiones Diarias -->
+  <div id="leaderboard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+    <div class="modal-card lb-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="lb-title">🏆 Ranking Global y Misiones Diarias</h2>
+          <p class="modal-subtitle">Compite por el Top de fichas y completa misiones cada día para ganar premios extra.</p>
+        </div>
+        <button id="btn-close-lb" class="btn btn-icon-only" type="button" aria-label="Cerrar ranking">✕</button>
+      </div>
+      <div class="lb-two-cols">
+        <div class="modal-section">
+          <h3>🏆 Top Jugadores</h3>
+          <div id="leaderboard-list" class="leaderboard-list">Cargando ranking...</div>
+        </div>
+        <div class="modal-section">
+          <h3>🎯 Misiones Diarias</h3>
+          <div id="missions-list" class="missions-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Módulos cargados de forma clásica para funcionar tanto en http:// como en file:// -->
+  <script defer src="js/themes.js"></script>
+  <script defer src="js/constants.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/wheel.js"></script>
+  <script defer src="js/croupier.js"></script>
+  <script defer src="js/betting.js"></script>
+  <script defer src="js/multiplayer.js"></script>
+  <script defer src="js/poker.js"></script>
+  <script defer src="js/blackjack.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

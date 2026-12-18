@@ -1,0 +1,12 @@
+{
+  "name": "casino-perro-sanchez",
+  "version": "1.0.0",
+  "description": "Ruleta Europea, Poker Texas Hold'em y Blackjack 21 en vivo con multijugador",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
