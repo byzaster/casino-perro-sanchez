@@ -1349,63 +1349,163 @@
     }
 
     estimateBotStrength(bot) {
+      if (!bot || !Array.isArray(bot.cards) || bot.cards.length < 2) return 0.25;
+      const cards = [...bot.cards, ...this.community];
       if (this.community.length >= 3) {
-        const evalRes = evaluateBestHand([...bot.cards, ...this.community]);
-        return evalRes ? Math.min(1, 0.28 + evalRes.rank * 0.14) : 0.3;
+        const evalRes = evaluateBestHand(cards);
+        let s = evalRes ? 0.2 + evalRes.rank * 0.145 : 0.15;
+
+        // Kicker / high-card nuance for pairs and high card
+        if (evalRes && evalRes.values && evalRes.values.length > 0) {
+          s += (evalRes.values[0] - 2) / 140;
+          if (evalRes.rank === 1 && evalRes.values[1]) {
+            s += (evalRes.values[1] - 2) / 180;
+          }
+        }
+
+        // Draw equity on flop / turn
+        if (this.community.length < 5) {
+          const streetBoost = this.community.length === 3 ? 1.0 : 0.55;
+          const suitCounts = {};
+          cards.forEach((c) => { suitCounts[c.suit] = (suitCounts[c.suit] || 0) + 1; });
+          const maxSuit = Math.max(...Object.values(suitCounts));
+          if (maxSuit === 4) s += 0.16 * streetBoost; // proyecto de color
+
+          const uniqVals = [...new Set(cards.map((c) => c.val))].sort((a, b) => a - b);
+          let consec = 1;
+          let maxConsec = 1;
+          for (let i = 1; i < uniqVals.length; i++) {
+            if (uniqVals[i] === uniqVals[i - 1] + 1) {
+              consec++;
+              if (consec > maxConsec) maxConsec = consec;
+            } else {
+              consec = 1;
+            }
+          }
+          if (maxConsec >= 4) s += 0.12 * streetBoost; // proyecto de escalera
+        }
+
+        return Math.max(0.05, Math.min(0.99, s));
       }
+
+      // Preflop evaluation (Chen-style simplified)
       const [c1, c2] = bot.cards;
-      const pair = c1.val === c2.val;
-      const suited = c1.suit === c2.suit;
       const high = Math.max(c1.val, c2.val);
-      let s = (high - 2) / 24 + (Math.min(c1.val, c2.val) - 2) / 34;
-      if (pair) s += 0.35;
-      if (suited) s += 0.08;
-      return Math.min(1, s);
+      const low = Math.min(c1.val, c2.val);
+      const gap = high - low;
+      const pair = high === low;
+      const suited = c1.suit === c2.suit;
+
+      if (pair) {
+        return Math.min(0.98, 0.52 + ((high - 2) / 12) * 0.44);
+      }
+
+      let s = ((high - 2) / 12) * 0.42 + ((low - 2) / 12) * 0.2;
+      if (suited) s += 0.085;
+      if (gap === 1) s += 0.07;
+      else if (gap === 2) s += 0.035;
+      else if (gap >= 4) s -= 0.08;
+      if (high >= 12 && low >= 10) s += 0.09; // Broadway (AK, AQ, KQ, QJ, etc.)
+      if (high === 14 && low <= 5 && suited) s += 0.05; // Axs rueda
+      return Math.max(0.06, Math.min(0.92, s));
+    }
+
+    getBotProfile(bot) {
+      const id = (bot && bot.id) || '';
+      if (id === 'bot1') return { agg: 0.62, bluff: 0.1, tightness: 0.06 };   // Sofía (VIP): sólida y agresiva
+      if (id === 'bot2') return { agg: 0.55, bluff: 0.16, tightness: 0.02 };  // Carlos (Pro): equilibrado GTO
+      if (id === 'bot3') return { agg: 0.72, bluff: 0.2, tightness: -0.02 };  // Elena (Shark): muy agresiva
+      if (id === 'bot4') return { agg: 0.68, bluff: 0.28, tightness: -0.04 }; // Lucas (Bluff): farolero inteligente
+      return { agg: 0.58, bluff: 0.15, tightness: 0 };
     }
 
     executeBotMove(bot) {
       if (this.stage === 'idle' || this.stage === 'showdown') return;
       const toCall = Math.max(0, this.currentBet - bot.bet);
       const strength = this.estimateBotStrength(bot);
+      const prof = this.getBotProfile(bot);
       const roll = Math.random();
+      const potNow = Math.max(this.bigBlind * 2, this.pot || 0);
+      const potOdds = toCall > 0 ? toCall / (potNow + toCall) : 0;
+      const effBB = bot.virtualStack / Math.max(1, this.bigBlind);
+      const isShortStack = effBB <= 12;
+      const isPreflop = this.community.length === 0;
+
+      // Helper para calcular tamaño de subida inteligente
+      const calcRaiseExtra = (mult) => {
+        if (isPreflop) {
+          const base = Math.round(this.bigBlind * (2.2 + mult * 1.4));
+          return Math.max(this.bigBlind, Math.min(bot.virtualStack - toCall, base));
+        }
+        const potBet = Math.round(potNow * (0.4 + mult * 0.45));
+        return Math.max(this.bigBlind, Math.min(bot.virtualStack - toCall, potBet));
+      };
+
+      const doRaise = (extra, labelPrefix = 'Sube') => {
+        const total = Math.min(bot.virtualStack, toCall + Math.max(this.bigBlind, extra));
+        const paid = this.deductChips(bot, total);
+        this.currentBet = Math.max(this.currentBet, bot.bet);
+        this.players.forEach((p) => { if (p !== bot && this.canAct(p)) p.acted = false; });
+        bot.acted = true;
+        bot.lastAction = bot.allIn ? 'All-In' : `${labelPrefix} ${this.formatTableVal(paid)}`;
+        App.Audio.playChipToss(4);
+      };
+
+      const doFold = () => {
+        bot.folded = true;
+        bot.acted = true;
+        bot.lastAction = 'Se retira';
+        App.Audio.playFoldSwish();
+      };
+
+      const doCall = () => {
+        const paid = this.deductChips(bot, toCall);
+        bot.acted = true;
+        bot.lastAction = bot.allIn ? 'All-In' : `Iguala ${this.formatTableVal(paid)}`;
+        App.Audio.playChipToss(3);
+      };
+
+      const doCheck = () => {
+        bot.acted = true;
+        bot.lastAction = 'Pasa';
+        App.Audio.playCheckTap();
+      };
 
       if (toCall === 0) {
-        if ((strength > 0.62 || roll > 0.8) && bot.virtualStack >= this.bigBlind) {
-          const raiseAmt = strength > 0.8 ? this.bigBlind * 3 : this.bigBlind;
-          const paid = this.deductChips(bot, raiseAmt);
-          this.currentBet = bot.bet;
-          this.players.forEach((p) => { if (p !== bot && this.canAct(p)) p.acted = false; });
-          bot.acted = true;
-          bot.lastAction = `Apuesta ${this.formatTableVal(paid)}`;
-          App.Audio.playChipToss(3);
+        // Estrategia Push/Fold con pocas ciegas (torneos / SNG / MTT)
+        if (isShortStack && strength > 0.62 + prof.tightness) {
+          doRaise(bot.virtualStack, 'All-In');
+        } else if (strength > 0.86 && roll > 0.68) {
+          // Slow-play ocasional con mano monstruo para tender trampa
+          doCheck();
+        } else if (strength > 0.6 + prof.tightness && bot.virtualStack >= this.bigBlind) {
+          doRaise(calcRaiseExtra(strength), 'Apuesta');
+        } else if (roll < prof.bluff && strength > 0.25 && bot.virtualStack >= this.bigBlind * 2) {
+          // Farol / c-bet selectivo
+          doRaise(calcRaiseExtra(0.25), 'Apuesta');
         } else {
-          bot.acted = true;
-          bot.lastAction = 'Pasa';
-          App.Audio.playCheckTap();
+          doCheck();
         }
       } else {
-        if (toCall > bot.virtualStack * 0.45 && strength < 0.42) {
-          bot.folded = true;
-          bot.acted = true;
-          bot.lastAction = 'Se retira';
-          App.Audio.playFoldSwish();
-        } else if (strength < 0.25 && toCall > this.bigBlind * 1.5 && roll > 0.35) {
-          bot.folded = true;
-          bot.acted = true;
-          bot.lastAction = 'Se retira';
-          App.Audio.playFoldSwish();
-        } else if (strength > 0.78 && roll > 0.55 && bot.virtualStack > toCall + this.bigBlind * 2) {
-          const paid = this.deductChips(bot, toCall + this.bigBlind * 2);
-          this.currentBet = bot.bet;
-          this.players.forEach((p) => { if (p !== bot && this.canAct(p)) p.acted = false; });
-          bot.acted = true;
-          bot.lastAction = `Sube (${this.formatTableVal(paid)})`;
-          App.Audio.playChipToss(4);
+        const stackRatio = toCall / Math.max(1, bot.virtualStack);
+        const needToCall = potOdds + 0.06 + prof.tightness;
+
+        // Re-subida fuerte o Push con pocas ciegas
+        if (isShortStack && strength > 0.66 + prof.tightness && roll < prof.agg + 0.2) {
+          doRaise(bot.virtualStack, 'All-In');
+        } else if (strength > 0.78 && roll < prof.agg && bot.virtualStack > toCall + this.bigBlind * 2) {
+          doRaise(calcRaiseExtra(strength), 'Sube');
+        } else if (strength > 0.45 && roll < prof.bluff * 0.55 && stackRatio < 0.3 && bot.virtualStack > toCall + this.bigBlind * 3) {
+          // Semi-farol / 3-bet light ocasional
+          doRaise(calcRaiseExtra(0.45), 'Sube');
+        } else if (strength >= needToCall || (stackRatio < 0.08 && strength > 0.34)) {
+          doCall();
+        } else if (stackRatio > 0.35 && strength < 0.58 + prof.tightness) {
+          doFold();
+        } else if (strength < 0.38 + prof.tightness && roll > 0.18) {
+          doFold();
         } else {
-          const paid = this.deductChips(bot, toCall);
-          bot.acted = true;
-          bot.lastAction = bot.allIn ? 'All-In' : `Iguala ${this.formatTableVal(paid)}`;
-          App.Audio.playChipToss(3);
+          doCall();
         }
       }
 
