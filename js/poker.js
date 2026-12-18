@@ -161,15 +161,15 @@
       this.container = containerEl;
       this.wallet = wallet;
 
-      this.smallBlind = 10;
-      this.bigBlind = 20;
+      this.smallBlind = 25;
+      this.bigBlind = 50;
       this.dealerIdx = 0;
       this.handNum = 0;
 
       this.players = [
         { id: 'user', avatar: 'TÚ', name: 'Tú', isHuman: true, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 0 },
-        { id: 'bot1', avatar: 'S', name: 'Sofía (VIP)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 10000 },
-        { id: 'bot2', avatar: 'C', name: 'Carlos (Pro)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 10000 }
+        { id: 'bot1', avatar: 'S', name: 'Sofía (VIP)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 500000 },
+        { id: 'bot2', avatar: 'C', name: 'Carlos (Pro)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 500000 }
       ];
 
       this.deck = [];
@@ -562,23 +562,32 @@
       return !this.remoteRoom && (this.soloMode === 'sng' || this.soloMode === 'mtt');
     }
 
+    getCashBlindsForMode(mode) {
+      if (mode === 'cashvip') return [500, 1000];
+      if (mode === 'cash5') return [100, 200];
+      return [25, 50];
+    }
+
     createDefaultSoloTable(mode) {
       const isFive = mode === 'cash5' || mode === 'cashvip' || mode === 'sng' || mode === 'mtt';
+      const isTourney = mode === 'sng' || mode === 'mtt';
+      const botStack = isTourney ? 10000 : 500000;
+      const [sb, bb] = isTourney ? [10, 20] : this.getCashBlindsForMode(mode);
       const basePlayers = [
         { id: 'user', avatar: 'TÚ', name: 'Tú', isHuman: true, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 0, eliminated: false },
-        { id: 'bot1', avatar: 'S', name: 'Sofía (VIP)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 10000, eliminated: false },
-        { id: 'bot2', avatar: 'C', name: 'Carlos (Pro)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 10000, eliminated: false }
+        { id: 'bot1', avatar: 'S', name: 'Sofía (VIP)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: botStack, eliminated: false },
+        { id: 'bot2', avatar: 'C', name: 'Carlos (Pro)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: botStack, eliminated: false }
       ];
       if (isFive) {
         basePlayers.push(
-          { id: 'bot3', avatar: 'E', name: 'Elena (Shark)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 10000, eliminated: false },
-          { id: 'bot4', avatar: 'L', name: 'Lucas (Bluff)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: 10000, eliminated: false }
+          { id: 'bot3', avatar: 'E', name: 'Elena (Shark)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: botStack, eliminated: false },
+          { id: 'bot4', avatar: 'L', name: 'Lucas (Bluff)', isHuman: false, cards: [], bet: 0, totalCommitted: 0, folded: false, allIn: false, acted: false, lastAction: '', virtualStack: botStack, eliminated: false }
         );
       }
       return {
         soloMode: mode,
-        smallBlind: 10,
-        bigBlind: 20,
+        smallBlind: sb,
+        bigBlind: bb,
         dealerIdx: 0,
         handNum: 0,
         players: basePlayers,
@@ -1121,8 +1130,9 @@
         this.smallBlind = TOURNEY_LEVELS[this.tournament.levelIdx][0];
         this.bigBlind = TOURNEY_LEVELS[this.tournament.levelIdx][1];
       } else {
-        this.smallBlind = 10;
-        this.bigBlind = 20;
+        const [sb, bb] = this.getCashBlindsForMode(this.soloMode);
+        this.smallBlind = sb;
+        this.bigBlind = bb;
         if (this.wallet.getBalance() < this.bigBlind) {
           this.statusMsg = `Necesitas al menos ${formatEuro(this.bigBlind)} para jugar. Usa tu bonus o retira de tu Bóveda.`;
           this.render();
@@ -1139,7 +1149,9 @@
       this.lastAward = null;
 
       this.players.forEach((p) => {
-        if (!this.isTournamentMode() && !p.isHuman && p.virtualStack < 300) p.virtualStack = 10000;
+        if (!this.isTournamentMode() && !p.isHuman && (p.virtualStack < this.bigBlind * 5 || (this.handNum === 1 && p.virtualStack <= 10000))) {
+          p.virtualStack = 500000;
+        }
         p.cards = [];
         p.bet = 0;
         p.totalCommitted = 0;
