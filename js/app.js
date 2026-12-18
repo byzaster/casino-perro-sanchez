@@ -1071,6 +1071,12 @@
         if (Array.isArray(rState.lightningNumbers) && rState.lightningNumbers.length > 0 && !this.wheel.isBusy()) {
           this.applyLightningMap(rState.lightningNumbers);
         }
+        if (!this.wheel.isBusy() && typeof rState.nextSpinSecondsLeft === 'number' && rState.nextSpinSecondsLeft > 0) {
+          this.remoteAutoSpinEnd = Date.now() + rState.nextSpinSecondsLeft * 1000;
+          if (this.dom.wheelStatusText) {
+            this.dom.wheelStatusText.textContent = `Próxima tirada en ${rState.nextSpinSecondsLeft}s • ¡Hagan sus apuestas!`;
+          }
+        }
         if (rState.statusMsg && !this.wheel.isBusy()) {
           this.croupier.setState('betting', rState.statusMsg);
         }
@@ -1586,7 +1592,16 @@
       if (this.autoRouletteTimer) clearInterval(this.autoRouletteTimer);
       this.autoRouletteTimer = setInterval(() => {
         if (this.activeView !== 'roulette' || !this.wheel || this.wheel.isBusy()) return;
-        if (this.mp && this.mp.isActive()) return;
+        if (this.mp && this.mp.isActive()) {
+          if (this.mp.roomState && this.mp.roomState.mode === 'roulette' && this.remoteAutoSpinEnd > 0) {
+            const rem = Math.max(0, Math.ceil((this.remoteAutoSpinEnd - Date.now()) / 1000));
+            if (this.dom.wheelStatusText && rem > 0) {
+              this.dom.wheelStatusText.textContent = `Próxima tirada en ${rem}s • ¡Hagan sus apuestas!`;
+              if (rem <= 3 && App.Audio && App.Audio.playCheckTap) App.Audio.playCheckTap();
+            }
+          }
+          return;
+        }
         this.autoSpinSec = Math.max(0, (this.autoSpinSec ?? 20) - 1);
         if (this.dom.wheelStatusText && this.autoSpinSec > 0) {
           this.dom.wheelStatusText.textContent = `Próxima tirada en ${this.autoSpinSec}s • ¡Hagan sus apuestas!`;
@@ -1836,6 +1851,7 @@
         this.dom.mpPlayerName.value = name;
       }
       if (this.poker) this.poker.render();
+      if (this.pingOnlineNow) this.pingOnlineNow();
     }
 
     updateMpFourColorButton() {
@@ -2276,6 +2292,16 @@
             this.dom.onlineCountLabel.textContent = `Conectados (${data.count || 0}):`;
           }
           if (this.dom.onlinePlayersList && Array.isArray(data.players)) {
+            const currentNames = new Set(data.players.map((p) => p.name));
+            if (this.knownOnlineNames) {
+              data.players.forEach((p) => {
+                if (p.name && p.name !== (this.state.playerName || 'Jugador 1') && !this.knownOnlineNames.has(p.name)) {
+                  if (App.Audio && App.Audio.playChatPing) App.Audio.playChatPing();
+                  this.showGlobalWinBanner({ name: p.name, amount: 0, game: 'se ha conectado al casino 🟢', isJoin: true });
+                }
+              });
+            }
+            this.knownOnlineNames = currentNames;
             this.dom.onlinePlayersList.innerHTML = data.players
               .map((p) => {
                 const safeN = String(p.name || 'Jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -2294,8 +2320,9 @@
         } catch (_) {}
       };
 
+      this.pingOnlineNow = pingOnline;
       pingOnline();
-      setInterval(pingOnline, 8000);
+      setInterval(pingOnline, 2500);
     }
 
     triggerLuckyDropCheck() {
@@ -2372,16 +2399,19 @@
       if (old) old.remove();
       const safeName = String(win.name || 'Jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const safeGame = String(win.game || 'Casino').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const isMega = Number(win.amount) >= 100000;
+      const isJoin = Boolean(win.isJoin);
+      const isMega = !isJoin && Number(win.amount) >= 100000;
       const el = document.createElement('div');
       el.id = 'global-win-ticker';
       el.className = `global-win-ticker ${isMega ? 'mega' : ''}`;
-      el.innerHTML = `
+      el.innerHTML = isJoin
+        ? `<span class="global-win-badge">🟢 CONECTADO</span><span class="global-win-text"><strong>${safeName}</strong> ${safeGame}</span>`
+        : `
         <span class="global-win-badge">${isMega ? '🔥 MEGA PREMIO' : '🏆 PREMIO GLOBAL'}</span>
         <span class="global-win-text"><strong>${safeName}</strong> ha ganado <strong class="emerald">${formatEuro(win.amount)}</strong> en ${safeGame}</span>
       `;
       document.body.appendChild(el);
-      setTimeout(() => el.remove(), 6500);
+      setTimeout(() => el.remove(), isJoin ? 4000 : 6500);
     }
 
     betRacetrackSector(sector) {

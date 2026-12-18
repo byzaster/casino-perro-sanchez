@@ -5582,3 +5582,116 @@ canvas {
   height: 135px;
   border: 0;
 }
+
+/* ================= POKER PODS ANCHOS, CHAT PLEGABLE ESTILO TWITCH Y RESUMEN CLARO ================= */
+.poker-seat-wrap {
+  max-width: 350px !important;
+}
+
+.poker-seat.ps-seat-pod,
+.ps-seat-pod .ps-pod-plate {
+  min-width: 285px !important;
+  max-width: 345px !important;
+}
+
+.ps-seat-pod .seat-action-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 4px 11px !important;
+  font-size: 11.5px !important;
+}
+
+.ps-seat-pod .seat-action-pill.is-pass {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.ps-seat-pod .seat-action-pill.is-call {
+  background: rgba(245, 215, 127, 0.16);
+  border-color: rgba(245, 215, 127, 0.5);
+  color: #fef08a;
+}
+
+.ps-seat-pod .seat-action-pill.is-fold {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.ps-seat-pod .seat-social-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.poker-bet-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.bet-sum-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(8, 13, 19, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+}
+
+.bet-preview-pill.needs-call {
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: rgba(250, 204, 21, 0.75) !important;
+  color: #fef08a !important;
+  font-weight: 800;
+}
+
+/* Chat fijo en altura para que no suba/baje la pantalla + botón minimizar estilo Twitch */
+.poker-workspace {
+  align-items: stretch;
+}
+
+.poker-chat-panel {
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.poker-chat-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.poker-chat-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-collapse-btn {
+  padding: 4px 8px !important;
+  font-size: 13px !important;
+  line-height: 1;
+}
+
+.poker-workspace.chat-collapsed {
+  grid-template-columns: minmax(0, 1fr) 48px !important;
+}
+
+.poker-workspace.chat-collapsed .poker-chat-panel {
+  padding: 8px 4px !important;
+  align-items: center;
+}
+
+.poker-workspace.chat-collapsed .poker-chat-header .studio-tag,
+.poker-workspace.chat-collapsed #poker-chat-mode-pill,
+.poker-workspace.chat-collapsed .poker-chat-messages,
+.poker-workspace.chat-collapsed .poker-chat-quick,
+.poker-workspace.chat-collapsed .poker-chat-form {
+  display: none !important;
+}

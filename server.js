@@ -391,6 +391,7 @@ function createRoomState(mode, hostName, hostBalance, hostMeta = {}) {
       winIdx: null,
       history: [],
       lightningNumbers: rollServerLightningNumbers(),
+      nextSpinAt: mode === 'roulette' ? Date.now() + 20000 : 0,
       statusMsg: 'Mesa compartida lista. Todos apuestan sobre la misma tirada.'
     },
     // Estado Blackjack multijugador
@@ -491,6 +492,7 @@ function sanitizeRoomForPlayer(room, viewerId) {
       winIdx: room.roulette.winIdx,
       history: room.roulette.history,
       lightningNumbers: Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : [],
+      nextSpinSecondsLeft: room.roulette.spinning ? 0 : Math.max(0, Math.ceil(((room.roulette.nextSpinAt || 0) - Date.now()) / 1000)),
       statusMsg: room.roulette.statusMsg
     },
     blackjack: room.blackjack ? {
@@ -530,6 +532,64 @@ function broadcastRoom(room) {
     }
   }
 }
+
+function triggerMultiplayerRouletteSpin(room, actorName = 'Crupier Automático') {
+  if (!room || room.mode !== 'roulette' || room.roulette.spinning) return;
+  const winIdx = crypto.randomInt(EUROPEAN_SEQUENCE.length);
+  const winningNumber = EUROPEAN_SEQUENCE[winIdx];
+  room.roulette.spinId++;
+  room.roulette.spinning = true;
+  room.roulette.winningNumber = winningNumber;
+  room.roulette.winIdx = winIdx;
+  room.roulette.nextSpinAt = 0;
+  room.roulette.statusMsg = `${actorName} lanzó la bola. ¡No va más!`;
+  broadcastRoom(room);
+
+  setTimeout(() => {
+    room.roulette.spinning = false;
+    room.roulette.history.unshift(winningNumber);
+    if (room.roulette.history.length > 18) room.roulette.history.length = 18;
+
+    const winners = [];
+    const lMap = new Map(Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : []);
+    room.players.forEach((p) => {
+      let staked = 0;
+      let payout = 0;
+      Object.values(p.rouletteBets).forEach((b) => {
+        staked += b.amount;
+        if (b.numbers.includes(winningNumber)) {
+          const isGreenZero = b.id === 'straight-0' || (b.numbers.length === 1 && Number(b.numbers[0]) === 0);
+          const isStraightHit = b.id === `straight-${winningNumber}` || (b.numbers.length === 1 && Number(b.numbers[0]) === winningNumber);
+          const lMult = isStraightHit && lMap.has(winningNumber) ? lMap.get(winningNumber) : 0;
+          payout += isGreenZero ? Math.round(b.amount * 500) : lMult > 0 ? Math.round(b.amount * lMult) : Math.round(b.amount * (36 / b.numbers.length));
+        }
+      });
+      if (payout > 0) {
+        const res = creditPlayerPayout(p, payout, staked, p.autoVaultRoulette !== false);
+        winners.push(res.toVault > 0 ? `${p.name} (+${payout} € · ${res.toVault} € a Bóveda)` : `${p.name} (+${payout} €)`);
+      }
+      p.rouletteBets = {};
+      syncPlayerToProfile(p);
+    });
+
+    room.roulette.lightningNumbers = rollServerLightningNumbers();
+    room.roulette.nextSpinAt = Date.now() + 20000;
+    room.roulette.statusMsg =
+      winners.length > 0
+        ? `Número ${winningNumber}. Ganadores: ${winners.join(', ')}`
+        : `Número ${winningNumber}. Hagan sus apuestas para la siguiente ronda.`;
+    broadcastRoom(room);
+  }, 6500);
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    if (room.mode === 'roulette' && room.players.length > 0 && !room.roulette.spinning && room.roulette.nextSpinAt > 0 && now >= room.roulette.nextSpinAt) {
+      triggerMultiplayerRouletteSpin(room, 'Crupier Automático');
+    }
+  }
+}, 1000);
 
 // ==================== LÓGICA PÓKER MULTIJUGADOR ====================
 function creditPlayerPayout(player, totalPayout, staked, useAutoVault) {
@@ -1438,47 +1498,7 @@ const server = http.createServer(async (req, res) => {
         player.balance += refund;
         player.rouletteBets = {};
       } else if (action === 'roulette_spin' && !room.roulette.spinning) {
-        const winIdx = crypto.randomInt(EUROPEAN_SEQUENCE.length);
-        const winningNumber = EUROPEAN_SEQUENCE[winIdx];
-        room.roulette.spinId++;
-        room.roulette.spinning = true;
-        room.roulette.winningNumber = winningNumber;
-        room.roulette.winIdx = winIdx;
-        room.roulette.statusMsg = `${player.name} pidió la tirada. ¡No va más!`;
-
-        setTimeout(() => {
-          room.roulette.spinning = false;
-          room.roulette.history.unshift(winningNumber);
-          if (room.roulette.history.length > 18) room.roulette.history.length = 18;
-
-          const winners = [];
-          const lMap = new Map(Array.isArray(room.roulette.lightningNumbers) ? room.roulette.lightningNumbers : []);
-          room.players.forEach((p) => {
-            let staked = 0;
-            let payout = 0;
-            Object.values(p.rouletteBets).forEach((b) => {
-              staked += b.amount;
-              if (b.numbers.includes(winningNumber)) {
-                const isGreenZero = b.id === 'straight-0' || (b.numbers.length === 1 && Number(b.numbers[0]) === 0);
-                const isStraightHit = b.id === `straight-${winningNumber}` || (b.numbers.length === 1 && Number(b.numbers[0]) === winningNumber);
-                const lMult = isStraightHit && lMap.has(winningNumber) ? lMap.get(winningNumber) : 0;
-                payout += isGreenZero ? Math.round(b.amount * 500) : lMult > 0 ? Math.round(b.amount * lMult) : Math.round(b.amount * (36 / b.numbers.length));
-              }
-            });
-            if (payout > 0) {
-              const res = creditPlayerPayout(p, payout, staked, p.autoVaultRoulette !== false);
-              winners.push(res.toVault > 0 ? `${p.name} (+${payout} € · ${res.toVault} € a Bóveda)` : `${p.name} (+${payout} €)`);
-            }
-            p.rouletteBets = {};
-          });
-
-          room.roulette.lightningNumbers = rollServerLightningNumbers();
-          room.roulette.statusMsg =
-            winners.length > 0
-              ? `Número ${winningNumber}. Ganadores: ${winners.join(', ')}`
-              : `Número ${winningNumber}. Hagan sus apuestas para la siguiente ronda.`;
-          broadcastRoom(room);
-        }, 6500);
+        triggerMultiplayerRouletteSpin(room, `${player.name}`);
       } else if (room.mode === 'blackjack') {
         const bj = room.blackjack;
         const bjBuildShoe = () => {

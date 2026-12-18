@@ -259,7 +259,10 @@
                 <span class="live-dot small"></span>
                 <span>CHAT EN DIRECTO</span>
               </div>
-              <span id="poker-chat-mode-pill" class="chat-mode-pill">Mesa VIP</span>
+              <div class="poker-chat-head-right">
+                <span id="poker-chat-mode-pill" class="chat-mode-pill">Mesa VIP</span>
+                <button id="btn-poker-chat-toggle" class="btn btn-subtle chat-collapse-btn" type="button" title="Minimizar o expandir el chat">◧</button>
+              </div>
             </div>
             <div id="poker-chat-messages" class="poker-chat-messages" aria-live="polite"></div>
             <div class="poker-chat-quick">
@@ -299,6 +302,17 @@
           this.sendChatMessage(btn.dataset.msg || '');
         });
       });
+
+      const chatToggleBtn = document.getElementById('btn-poker-chat-toggle');
+      if (chatToggleBtn) {
+        chatToggleBtn.addEventListener('click', () => {
+          const ws = this.container.querySelector('.poker-workspace');
+          if (!ws) return;
+          const collapsed = ws.classList.toggle('chat-collapsed');
+          chatToggleBtn.textContent = collapsed ? '💬' : '◧';
+          chatToggleBtn.title = collapsed ? 'Abrir chat en directo' : 'Minimizar chat';
+        });
+      }
     }
 
     sendChatMessage(text) {
@@ -1952,7 +1966,17 @@
                 <span class="seat-stack ${isHumanViewer ? 'gold' : ''}">${stackTxt}</span>
               </div>
               <div class="seat-footer">
-                <span class="seat-action-pill ${isTurn ? 'turn-pill' : ''}">${isTurn ? '● Pensando...' : (seat.lastAction || 'Listo')}</span>
+                <span class="seat-action-pill ${
+                  isTurn
+                    ? 'turn-pill'
+                    : /pasa/i.test(seat.lastAction || '')
+                      ? 'is-pass'
+                      : /retir/i.test(seat.lastAction || '')
+                        ? 'is-fold'
+                        : /(iguala|sube|apuesta|all-in|ciega)/i.test(seat.lastAction || '')
+                          ? 'is-call'
+                          : ''
+                }">${isTurn ? '● Pensando...' : (seat.lastAction || 'Listo')}</span>
                 ${evalTag}
                 ${!isHumanViewer ? `
                   <span class="seat-social-actions">
@@ -2284,15 +2308,16 @@
                             </button>`
                           : `
                             <div class="poker-bet-summary">
-                              <span>Tu apuesta actual en mesa: <strong class="gold">${fmtVal(myTableBet)}</strong></span>
+                              <span class="bet-sum-chip">Apuesta rival: <strong class="gold">${fmtVal(currentBet)}</strong></span>
+                              <span class="bet-sum-chip">Tu apuesta: <strong>${fmtVal(myTableBet)}</strong></span>
                               <span id="turn-timer-pill" class="turn-timer-pill">⏱ ${
                                 isRemote
                                   ? Math.max(0, pk.turnSecondsLeft || 15)
                                   : Math.max(0, Math.ceil((this.turnDeadline - Date.now()) / 1000) || 15)
                               }s</span>
-                              <span id="poker-bet-preview" class="bet-preview-pill">${
+                              <span id="poker-bet-preview" class="bet-preview-pill ${isUserTurn && toCall > 0 ? 'needs-call' : ''}">${
                                 isUserTurn
-                                  ? (toCall > 0 ? `Para igualar: ${fmtVal(Math.min(toCall, userBal))}` : `Al subir +${fmtVal(sliderVal)} lanzas ${fmtVal(previewRaiseTotal)}`)
+                                  ? (toCall > 0 ? `Tienes que igualar: ${fmtVal(Math.min(toCall, userBal))}` : 'Puedes pasar gratis (0 €)')
                                   : 'Esperando al rival...'
                               }</span>
                             </div>
