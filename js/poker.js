@@ -2378,6 +2378,7 @@
       const myTableBet = humanSeat.bet || 0;
       const previewRaiseTotal = Math.min(userBal, toCall + sliderVal);
 
+      const prevScrollY = global.scrollY || 0;
       this.tableHost.innerHTML = `
         <section class="panel poker-panel">
           <div class="stage-header">

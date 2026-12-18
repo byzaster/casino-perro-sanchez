@@ -5938,3 +5938,11 @@ canvas {
     width: auto !important;
   }
 }
+
+html,
+body,
+.poker-felt-arena,
+.poker-table-felt,
+.bj-felt {
+  overflow-anchor: none !important;
+}
