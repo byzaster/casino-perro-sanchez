@@ -199,22 +199,7 @@ function saveSlotsStateDisk() {
 loadSlotsStateDisk();
 
 function rollServerLightningNumbers() {
-  const count = 3 + crypto.randomInt(2);
-  const fireMults = [250, 500];
-  const allMults = [50, 100, 250, 500];
-  const chosen = [];
-  const used = new Set();
-  while (chosen.length < count) {
-    const n = 1 + crypto.randomInt(36);
-    if (!used.has(n)) {
-      used.add(n);
-      chosen.push(n);
-    }
-  }
-  return chosen.map((num, idx) => [
-    num,
-    idx < 2 ? fireMults[crypto.randomInt(fireMults.length)] : allMults[crypto.randomInt(allMults.length)]
-  ]);
+  return [];
 }
 
 function createShuffledDeck(handNum) {

@@ -5958,53 +5958,125 @@ body,
   min-height: 28px !important;
 }
 
-/* ================= MESA DE PÓKER 100% ESTÁTICA (SIN MOVIMIENTOS) ================= */
-.poker-table-felt .seat-card {
-  width: 220px !important;
-  min-width: 220px !important;
-  max-width: 220px !important;
-  min-height: 74px !important;
-  box-sizing: border-box !important;
+/* ================= MESA DE PÓKER 100% ESTÁTICA Y SIN RECORTES ================= */
+.poker-felt-arena {
+  padding: 10px 18px !important;
+  overflow-x: hidden !important;
 }
 
-.poker-community-cards {
-  min-height: 90px !important;
-  align-items: center;
+.poker-table-rim {
+  padding: 10px !important;
+  border-radius: 110px !important;
 }
 
 .poker-table-felt {
-  min-height: 560px !important;
+  border-radius: 100px !important;
+  padding: 10px 24px 12px !important;
+  gap: 8px !important;
+  height: 750px !important;
+  min-height: 750px !important;
+  max-height: 750px !important;
   justify-content: space-between !important;
+  box-sizing: border-box !important;
+}
+
+.poker-table-felt .poker-top-stage {
+  min-height: 180px !important;
+  max-height: 180px !important;
+  align-items: center !important;
+}
+
+.poker-table-felt .poker-board-area.clean-board {
+  min-height: 175px !important;
+  max-height: 175px !important;
+  justify-content: center !important;
+  gap: 6px !important;
+}
+
+.poker-table-felt .poker-user-area {
+  min-height: 350px !important;
+  max-height: 350px !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+.poker-table-felt .poker-seat {
+  min-height: 76px !important;
+  box-sizing: border-box !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.poker-table-felt .poker-seat:not(.user-seat) {
+  width: 245px !important;
+  min-width: 245px !important;
+  max-width: 245px !important;
+}
+
+.poker-table-felt .poker-seat.user-seat {
+  width: 340px !important;
+  min-width: 340px !important;
+  max-width: 340px !important;
 }
 
 .poker-table-felt .seat-cards,
 .poker-table-felt .poker-seat-cards {
-  min-height: 62px !important;
+  min-height: 68px !important;
+  align-items: center;
 }
 
-.poker-table-felt .seat-chips {
+.poker-table-felt .seat-chips,
+.poker-table-felt .bet-chip-badge {
   min-height: 24px !important;
 }
 
-@media (min-width: 960px) and (min-height: 700px) {
-  #view-poker {
-    height: calc(100vh - 116px) !important;
-    max-height: calc(100vh - 116px) !important;
-    overflow: hidden !important;
-  }
-  #view-poker .poker-panel {
-    height: 100% !important;
-    display: flex;
-    flex-direction: column;
-  }
-  #view-poker .poker-felt-arena {
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-  }
-  #view-poker .poker-table-rim,
-  #view-poker .poker-table-felt {
-    height: 100% !important;
-    min-height: 0 !important;
-  }
+.poker-table-felt .poker-community-cards {
+  min-height: 86px !important;
+  height: 86px !important;
+  align-items: center;
+}
+
+.poker-table-felt .poker-community-cards .playing-card {
+  width: 58px !important;
+  height: 82px !important;
+}
+
+.poker-table-felt #poker-dealer-canvas {
+  height: 100px !important;
+  width: auto !important;
+  aspect-ratio: 224 / 152;
+  object-fit: contain;
+}
+
+.poker-table-felt .poker-controls {
+  position: static !important;
+  height: 122px !important;
+  min-height: 122px !important;
+  max-height: 122px !important;
+  overflow: visible !important;
+  padding: 4px 12px !important;
+  gap: 4px !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.poker-table-felt .poker-controls .poker-action-grid button {
+  padding: 7px 14px !important;
+  font-size: 13px !important;
+}
+
+.poker-table-felt .poker-equity-bar {
+  min-height: 28px !important;
+  max-height: 28px !important;
+}
+
+#view-poker {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
 }
