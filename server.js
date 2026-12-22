@@ -1272,17 +1272,27 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/rooms/public' && req.method === 'GET') {
     const list = [];
     for (const room of rooms.values()) {
-      if (room.players.length > 0 && room.players.length < room.maxPlayers) {
+      if (room.players.length > 0) {
         list.push({
           code: room.code,
           mode: room.mode,
           players: room.players.length,
           maxPlayers: room.maxPlayers,
+          isFull: room.players.length >= room.maxPlayers,
           hostName: room.players[0] ? room.players[0].name : 'Anfitrión'
         });
       }
     }
-    return sendJson(res, 200, { rooms: list.slice(0, 12) });
+    return sendJson(res, 200, { rooms: list.slice(0, 16) });
+  }
+
+  if (pathname === '/api/rooms/spectate' && req.method === 'GET') {
+    const code = (url.searchParams.get('code') || '').toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return sendJson(res, 404, { error: 'Sala no encontrada o cerrada.' });
+    const snap = sanitizeRoomForPlayer(room, '__spectator__');
+    snap.isSpectator = true;
+    return sendJson(res, 200, { state: snap });
   }
 
   if (pathname === '/api/rooms/create' && req.method === 'POST') {
