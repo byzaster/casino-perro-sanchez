@@ -1122,6 +1122,153 @@
       modal._timer = setInterval(poll, 1500);
     }
 
+    buildLiveSnapshot() {
+      const view = this.activeView || 'roulette';
+      const snap = {
+        view,
+        balance: Math.round(Number(this.state.balance) || 0),
+        updatedAt: Date.now()
+      };
+      if (view === 'poker' && this.poker) {
+        const pk = this.poker;
+        snap.mode = pk.soloMode || 'cash';
+        snap.stage = pk.stage || 'idle';
+        snap.pot = Math.round(Number(pk.pot) || 0);
+        snap.bigBlind = Math.round(Number(pk.bigBlind) || 0);
+        snap.smallBlind = Math.round(Number(pk.smallBlind) || 0);
+        snap.statusMsg = String(pk.statusMsg || '').slice(0, 120);
+        snap.isTourney = Boolean(pk.isTournamentMode && pk.isTournamentMode());
+        snap.tourneyBuyIn = snap.isTourney ? (pk.selectedBuyIn || 0) : 0;
+        snap.community = Array.isArray(pk.community) ? pk.community.slice(0, 5) : [];
+        snap.players = Array.isArray(pk.players) ? pk.players.map((p) => ({
+          name: p.isHuman ? (this.state.playerName || 'Jugador') : p.name,
+          stack: p.isHuman && !snap.isTourney ? snap.balance : Math.round(Number(p.virtualStack) || 0),
+          bet: Math.round(Number(p.bet) || 0),
+          lastAction: p.lastAction || '',
+          folded: Boolean(p.folded)
+        })) : [];
+      } else if (view === 'roulette') {
+        snap.bet = this.table ? Math.round(this.table.getTotalBet()) : 0;
+        snap.history = Array.isArray(this.state.history) ? this.state.history.slice(0, 10) : [];
+      } else if (view === 'blackjack' && this.blackjack) {
+        snap.bet = Math.round(Number(this.blackjack.bet) || 0);
+        snap.stage = this.blackjack.phase || '';
+      } else if (view === 'slots' && this.slots) {
+        snap.bet = Math.round(Number(this.slots.bet) || 0);
+        snap.freeSpins = Math.round(Number(this.slots.freeSpins) || 0);
+      }
+      return snap;
+    }
+
+    openLivePlayerSpectator(playerName) {
+      if (!playerName) return;
+      const old = document.getElementById('spectator-live-modal');
+      if (old) {
+        if (old._timer) clearInterval(old._timer);
+        old.remove();
+      }
+      const esc = (s) => String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const modal = document.createElement('div');
+      modal.id = 'spectator-live-modal';
+      modal.className = 'modal-backdrop';
+      modal.innerHTML = `
+        <div class="modal-card" style="max-width:560px;width:94vw;">
+          <div class="modal-header">
+            <div>
+              <h2>👁️ Viendo en directo a ${esc(playerName)}</h2>
+              <p class="modal-subtitle">Actualización automática en tiempo real</p>
+            </div>
+            <button id="btn-close-spectator" class="btn btn-icon-only" type="button" aria-label="Cerrar">✕</button>
+          </div>
+          <div id="spectator-live-body" class="modal-section" style="min-height:140px;font-size:13px;">
+            Conectando...
+          </div>
+          <div class="modal-footer">
+            <button id="btn-spectator-done" class="btn btn-subtle" type="button">Cerrar vista</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      const closeModal = () => {
+        if (modal._timer) clearInterval(modal._timer);
+        modal.remove();
+      };
+      modal.querySelector('#btn-close-spectator').addEventListener('click', closeModal);
+      modal.querySelector('#btn-spectator-done').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      const bodyEl = modal.querySelector('#spectator-live-body');
+      const renderCard = (c) => {
+        if (!c || c === 'BACK') return '<span style="display:inline-block;padding:4px 7px;border-radius:6px;background:#1e293b;border:1px solid #475569;margin-right:4px;">🂠</span>';
+        const suit = c.suit === 'hearts' ? '♥' : c.suit === 'diamonds' ? '♦' : c.suit === 'clubs' ? '♣' : '♠';
+        const isRed = c.suit === 'hearts' || c.suit === 'diamonds';
+        return `<span style="display:inline-block;padding:4px 8px;border-radius:6px;background:#f8fafc;color:${isRed ? '#dc2626' : '#0f172a'};font-weight:800;margin-right:4px;">${esc(c.rank || c.val)}${suit}</span>`;
+      };
+
+      const poll = async () => {
+        try {
+          const res = await fetch(`/api/live/watch?name=${encodeURIComponent(playerName)}`, { cache: 'no-store' });
+          if (!res.ok) {
+            bodyEl.innerHTML = '<p style="color:#f87171;">Este jugador se ha desconectado.</p>';
+            return;
+          }
+          const data = await res.json();
+          const st = data.liveState;
+          if (!st) {
+            bodyEl.innerHTML = `<p><strong>${esc(playerName)}</strong> está conectado, esperando su primera jugada...</p>`;
+            return;
+          }
+          if (data.roomCode) {
+            closeModal();
+            this.openSpectatorModal(data.roomCode, `Sala de ${playerName}`);
+            return;
+          }
+          let html = `<div style="margin-bottom:8px;">Saldo actual: <strong class="gold">${formatEuro(st.balance || 0)}</strong></div>`;
+          if (st.view === 'poker') {
+            const modeLabel = st.mode === 'sng' ? `Sit & Go (${formatEuro(st.tourneyBuyIn || 0)})`
+              : st.mode === 'mtt' ? `Torneo MTT (${formatEuro(st.tourneyBuyIn || 0)})`
+              : `Póker Cash (${formatEuro(st.smallBlind || 0)} / ${formatEuro(st.bigBlind || 0)})`;
+            const board = (st.community || []).map(renderCard).join('') || '<span style="color:#94a3b8;">Pre-Flop</span>';
+            html += `
+              <div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);margin-bottom:10px;">
+                <div><strong>${modeLabel}</strong> • Fase: <strong>${esc(st.stage || '')}</strong> • Bote: <strong class="gold">${formatEuro(st.pot || 0)}</strong></div>
+                <div style="margin-top:8px;">Mesa: ${board}</div>
+                <div style="margin-top:6px;font-size:12px;color:#cbd5e1;">${esc(st.statusMsg || '')}</div>
+              </div>
+            `;
+            const rows = (st.players || []).map((p) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(30,41,59,0.65);margin-bottom:5px;${p.folded ? 'opacity:0.5;' : ''}">
+                <div><strong>${esc(p.name)}</strong> ${p.lastAction ? `<small style="color:#94a3b8;">• ${esc(p.lastAction)}</small>` : ''}</div>
+                <div style="font-size:12px;"><strong class="gold">${formatEuro(p.stack || 0)}</strong>${p.bet > 0 ? ` • Apuesta: ${formatEuro(p.bet)}` : ''}</div>
+              </div>
+            `).join('');
+            html += rows;
+          } else if (st.view === 'roulette') {
+            const hist = (st.history || []).map((n) => `<span style="display:inline-block;min-width:24px;text-align:center;padding:2px 5px;border-radius:999px;background:#1e293b;font-weight:700;margin-right:3px;">${n}</span>`).join('');
+            html += `<div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);">
+              <div>🎡 <strong>Jugando Ruleta En Vivo</strong> • Apuesta en mesa: <strong class="gold">${formatEuro(st.bet || 0)}</strong></div>
+              ${hist ? `<div style="margin-top:8px;">Últimos números: ${hist}</div>` : ''}
+            </div>`;
+          } else if (st.view === 'blackjack') {
+            html += `<div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);">
+              <div>🂡 <strong>Jugando Blackjack 21</strong> • Fase: <strong>${esc(st.stage || '')}</strong> • Apuesta: <strong class="gold">${formatEuro(st.bet || 0)}</strong></div>
+            </div>`;
+          } else {
+            html += `<div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);">
+              <div>🎰 <strong>Jugando Slots VIP</strong> • Apuesta: <strong class="gold">${formatEuro(st.bet || 0)}</strong>${st.freeSpins > 0 ? ` • Tiradas gratis: ${st.freeSpins}` : ''}</div>
+            </div>`;
+          }
+          bodyEl.innerHTML = html;
+        } catch (_) {
+          bodyEl.innerHTML = '<p style="color:#f87171;">No se pudo actualizar la retransmisión.</p>';
+        }
+      };
+
+      poll();
+      modal._timer = setInterval(poll, 1500);
+    }
+
     closeMultiplayerModal() {
       if (this.dom.mpModal) this.dom.mpModal.classList.add('hidden');
     }
@@ -2477,7 +2624,8 @@
             body: JSON.stringify({
               sessionId: sid,
               name: this.state.playerName || 'Jugador 1',
-              roomCode: this.mp && this.mp.session ? this.mp.session.code : ''
+              roomCode: this.mp && this.mp.session ? this.mp.session.code : '',
+              liveState: this.buildLiveSnapshot()
             })
           });
           if (!res.ok) return;
@@ -2501,10 +2649,20 @@
                 const safeN = String(p.name || 'Jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                 const tag = p.inRoom && p.roomCode ? ` • Sala ${p.roomCode}` : '';
                 const isMe = p.sessionId === sid || p.name === (this.state.playerName || 'Jugador 1');
-                const invAttr = !isMe ? `data-invite-sid="${p.sessionId || ''}" data-invite-name="${safeN}" title="Haz clic para invitar a ${safeN} a jugar"` : '';
-                return `<span class="online-player-pill ${p.inRoom ? 'in-room' : ''} ${!isMe ? 'can-invite' : ''}" ${invAttr}>${safeN}${tag}${!isMe ? ' 📩' : ''}</span>`;
+                const invAttr = !isMe ? `data-invite-sid="${p.sessionId || ''}" data-invite-name="${safeN}" title="Clic para invitar a ${safeN}"` : '';
+                const watchBtn = !isMe ? ` <button class="online-watch-btn" data-watch-player="${safeN}" data-watch-room="${p.roomCode || ''}" type="button" title="Ver en directo cómo juega ${safeN}" style="background:none;border:none;cursor:pointer;padding:0 2px;font-size:12px;">👁️</button>` : '';
+                return `<span class="online-player-pill ${p.inRoom ? 'in-room' : ''} ${!isMe ? 'can-invite' : ''}" ${invAttr}>${safeN}${tag}${watchBtn}${!isMe ? ' 📩' : ''}</span>`;
               })
               .join('');
+            this.dom.onlinePlayersList.querySelectorAll('[data-watch-player]').forEach((btn) => {
+              btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const tName = btn.dataset.watchPlayer || 'Jugador';
+                const tRoom = btn.dataset.watchRoom || '';
+                if (tRoom) this.openSpectatorModal(tRoom, `Sala de ${tName}`);
+                else this.openLivePlayerSpectator(tName);
+              });
+            });
             this.dom.onlinePlayersList.querySelectorAll('[data-invite-name]').forEach((pill) => {
               pill.addEventListener('click', () => {
                 const tSid = pill.dataset.inviteSid || '';

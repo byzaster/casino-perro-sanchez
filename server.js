@@ -1039,7 +1039,13 @@ const server = http.createServer(async (req, res) => {
         const onName = String(body.name || 'Jugador').trim().slice(0, 18) || 'Jugador';
         myNameLower = onName.toLowerCase();
         if (mySid) {
-          onlineUsers.set(mySid, { name: onName, roomCode: String(body.roomCode || ''), lastSeen: nowOn });
+          const prev = onlineUsers.get(mySid) || {};
+          onlineUsers.set(mySid, {
+            name: onName,
+            roomCode: String(body.roomCode || ''),
+            lastSeen: nowOn,
+            liveState: body.liveState && typeof body.liveState === 'object' ? body.liveState : (prev.liveState || null)
+          });
         }
       } catch (_) {}
     }
@@ -1284,6 +1290,23 @@ const server = http.createServer(async (req, res) => {
       }
     }
     return sendJson(res, 200, { rooms: list.slice(0, 16) });
+  }
+
+  if (pathname === '/api/live/watch' && req.method === 'GET') {
+    const targetName = String(url.searchParams.get('name') || '').trim().toLowerCase();
+    if (!targetName) return sendJson(res, 400, { error: 'Falta el nombre del jugador.' });
+    const nowW = Date.now();
+    for (const u of onlineUsers.values()) {
+      if (nowW - u.lastSeen <= 45000 && String(u.name || '').trim().toLowerCase() === targetName) {
+        return sendJson(res, 200, {
+          name: u.name,
+          roomCode: u.roomCode || '',
+          lastSeen: u.lastSeen,
+          liveState: u.liveState || null
+        });
+      }
+    }
+    return sendJson(res, 404, { error: 'Jugador desconectado.' });
   }
 
   if (pathname === '/api/rooms/spectate' && req.method === 'GET') {
