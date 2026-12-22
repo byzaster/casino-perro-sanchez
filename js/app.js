@@ -433,10 +433,10 @@
       this.poker = new App.PokerGame(this.dom.viewPoker, sharedWallet);
       this.blackjack = App.BlackjackGame ? new App.BlackjackGame(this.dom.viewBlackjack, sharedWallet) : null;
       this.slots = App.SlotsGame && this.dom.viewSlots ? new App.SlotsGame(this.dom.viewSlots, sharedWallet) : null;
-      this.lightningEnabled = true;
+      this.lightningEnabled = false;
       this.lightningMap = new Map();
       this.autoSpinSec = 20;
-      this.restoreOrRollLightningNumbers();
+      this.clearLightningMarks();
       this.startAutoRouletteClock();
 
       this.mp = new App.MultiplayerClient({
@@ -2441,10 +2441,10 @@
         dropTitle = '¡PREMIO MILLONARIO!';
         dropSub = 'Suerte épica (1 entre 100.000)';
         dropStars = '💎 🏆 💎';
-      } else if (cryptoRandomInt(500) === 0) {
+      } else if (cryptoRandomInt(550) === 0) {
         dropAmt = 20000;
         dropTitle = '¡SUERTE LEGENDARIA!';
-        dropSub = 'Te ha tocado el premio oculto (1 entre 500)';
+        dropSub = 'Te ha tocado el premio oculto (1 entre 550)';
       } else {
         return false;
       }

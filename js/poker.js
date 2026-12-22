@@ -121,7 +121,7 @@
     [2000, 4000],
     [4000, 8000]
   ];
-  const TOURNEY_BUYINS = [500, 1000, 2500, 5000, 25000, 100000, 500000, 1000000];
+  const TOURNEY_BUYINS = [50, 500, 1000, 2500, 5000, 25000, 100000, 500000, 1000000, 5000000, 30000000, 100000000, 500000000];
 
   function formatChipsOnly(n) {
     return `${Math.max(0, Math.round(Number(n) || 0)).toLocaleString('es-ES')}`;
@@ -954,7 +954,7 @@
 
     startTournament(buyIn) {
       if (this.remoteRoom) return;
-      const entry = Math.max(500, Number(buyIn) || this.selectedBuyIn || 1000);
+      const entry = Math.max(50, Number(buyIn) || this.selectedBuyIn || 1000);
       if (this.wallet.getBalance() < entry) {
         this.statusMsg = `Necesitas ${formatEuro(entry)} para inscribirte. Usa tu bonus o retira de tu Bóveda.`;
         this.render();
@@ -2590,6 +2590,7 @@
 
       this.dealer.attachCanvas(document.getElementById('poker-dealer-canvas'));
       this.triggerChipAnimations();
+      if ((global.scrollY || 0) !== prevScrollY) global.scrollTo(0, prevScrollY);
     }
 
     openGiftChipsModal(toId, toName) {
