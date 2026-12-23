@@ -9,7 +9,8 @@
     'poker-5p': 'Póker hasta 5 jugadores',
     'poker-sng': 'Sit & Go Multijugador',
     roulette: 'Ruleta Compartida',
-    blackjack: 'Blackjack 21 Multijugador'
+    blackjack: 'Blackjack 21 Multijugador',
+    liarsbar: "Liar's Bar (2–4 amigos)"
   };
 
   const MP_SESSION_KEY = 'casino_royale_mp_session_v1';

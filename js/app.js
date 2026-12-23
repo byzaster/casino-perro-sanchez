@@ -278,6 +278,7 @@
         viewPoker: document.getElementById('view-poker'),
         viewBlackjack: document.getElementById('view-blackjack'),
         viewSlots: document.getElementById('view-slots'),
+        viewLiarsBar: document.getElementById('view-liarsbar'),
         btnRouletteLightning: document.getElementById('btn-roulette-lightning'),
         rouletteCountdownHud: document.getElementById('roulette-countdown-hud'),
         rouletteCountdownText: document.getElementById('roulette-countdown-text'),
@@ -433,6 +434,7 @@
       this.poker = new App.PokerGame(this.dom.viewPoker, sharedWallet);
       this.blackjack = App.BlackjackGame ? new App.BlackjackGame(this.dom.viewBlackjack, sharedWallet) : null;
       this.slots = App.SlotsGame && this.dom.viewSlots ? new App.SlotsGame(this.dom.viewSlots, sharedWallet) : null;
+      this.liarsbar = App.LiarsBarGame && this.dom.viewLiarsBar ? new App.LiarsBarGame(this.dom.viewLiarsBar, sharedWallet) : null;
       this.lightningEnabled = false;
       this.lightningMap = new Map();
       this.autoSpinSec = 20;
@@ -469,7 +471,7 @@
         } else {
           this.mp.tryRestoreSession().then((restored) => {
             if (restored) {
-              const v = restored.mode === 'roulette' ? 'roulette' : restored.mode === 'blackjack' ? 'blackjack' : 'poker';
+              const v = restored.mode === 'roulette' ? 'roulette' : restored.mode === 'blackjack' ? 'blackjack' : restored.mode === 'liarsbar' ? 'liarsbar' : 'poker';
               this.switchView(v);
             }
           });
@@ -873,7 +875,7 @@
               this.pendingInviteTarget = null;
               this.sendRoomInvite(target.sid, target.name, roomState.code, roomState.mode);
             }
-            const v = roomState.mode === 'roulette' ? 'roulette' : roomState.mode === 'blackjack' ? 'blackjack' : 'poker';
+            const v = roomState.mode === 'roulette' ? 'roulette' : roomState.mode === 'blackjack' ? 'blackjack' : roomState.mode === 'liarsbar' ? 'liarsbar' : 'poker';
             this.switchView(v);
           } catch (err) {
             this.setMpError(err.message);
@@ -905,7 +907,7 @@
             };
             const roomState = await this.mp.joinRoom(code, name, this.state.balance, meta);
             this.closeMultiplayerModal();
-            const v = roomState.mode === 'roulette' ? 'roulette' : roomState.mode === 'blackjack' ? 'blackjack' : 'poker';
+            const v = roomState.mode === 'roulette' ? 'roulette' : roomState.mode === 'blackjack' ? 'blackjack' : roomState.mode === 'liarsbar' ? 'liarsbar' : 'poker';
             this.switchView(v);
           } catch (err) {
             this.setMpError(err.message);
@@ -982,16 +984,25 @@
         box.innerHTML = list.map((r) => {
           const safeHost = String(r.hostName || 'Anfitrión').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           const lbl = this.mp ? this.mp.getModeLabel(r.mode) : r.mode;
+          const fullTag = r.isFull ? ' • LLENA' : '';
           return `
             <div class="mp-public-item">
               <div>
                 <strong>${lbl}</strong>
-                <small>Anfitrión: ${safeHost} • ${r.players}/${r.maxPlayers} • Código: <code>${r.code}</code></small>
+                <small>Anfitrión: ${safeHost} • ${r.players}/${r.maxPlayers}${fullTag} • Código: <code>${r.code}</code></small>
               </div>
-              <button class="btn btn-gold" data-public-join="${r.code}" type="button">Entrar</button>
+              <div style="display:flex;gap:6px;flex-shrink:0;">
+                <button class="btn btn-subtle" data-public-watch="${r.code}" data-watch-label="${lbl}" type="button" title="Ver esta partida en directo">👁️ Ver</button>
+                <button class="btn btn-gold" data-public-join="${r.code}" type="button" ${r.isFull ? 'disabled' : ''}>${r.isFull ? 'Llena' : 'Entrar'}</button>
+              </div>
             </div>
           `;
         }).join('');
+        box.querySelectorAll('[data-public-watch]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.openSpectatorModal(btn.dataset.publicWatch, btn.dataset.watchLabel || 'Partida en directo');
+          });
+        });
         box.querySelectorAll('[data-public-join]').forEach((btn) => {
           btn.addEventListener('click', () => {
             if (this.dom.mpJoinCode) this.dom.mpJoinCode.value = btn.dataset.publicJoin;
@@ -1001,6 +1012,263 @@
       } catch (_) {
         box.innerHTML = '<span class="mp-public-empty">Conecta al servidor para ver salas abiertas.</span>';
       }
+    }
+
+    openSpectatorModal(code, modeLabel) {
+      if (!code) return;
+      const old = document.getElementById('spectator-live-modal');
+      if (old) {
+        if (old._timer) clearInterval(old._timer);
+        old.remove();
+      }
+      const modal = document.createElement('div');
+      modal.id = 'spectator-live-modal';
+      modal.className = 'modal-backdrop';
+      modal.innerHTML = `
+        <div class="modal-card" style="max-width:560px;width:94vw;">
+          <div class="modal-header">
+            <div>
+              <h2>👁️ En directo • ${String(modeLabel || 'Sala').replace(/</g, '&lt;')} (${code})</h2>
+              <p class="modal-subtitle">Modo espectador — las cartas ocultas siguen privadas</p>
+            </div>
+            <button id="btn-close-spectator" class="btn btn-icon-only" type="button" aria-label="Cerrar">✕</button>
+          </div>
+          <div id="spectator-live-body" class="modal-section" style="min-height:140px;font-size:13px;">
+            Conectando con la partida...
+          </div>
+          <div class="modal-footer">
+            <button id="btn-spectator-done" class="btn btn-subtle" type="button">Cerrar vista</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      const closeModal = () => {
+        if (modal._timer) clearInterval(modal._timer);
+        modal.remove();
+      };
+      modal.querySelector('#btn-close-spectator').addEventListener('click', closeModal);
+      modal.querySelector('#btn-spectator-done').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      const bodyEl = modal.querySelector('#spectator-live-body');
+      const esc = (s) => String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const renderCard = (c) => {
+        if (!c || c === 'BACK') return '<span style="display:inline-block;padding:4px 7px;border-radius:6px;background:#1e293b;border:1px solid #475569;margin-right:4px;">🂠</span>';
+        const suit = c.suit === 'hearts' ? '♥' : c.suit === 'diamonds' ? '♦' : c.suit === 'clubs' ? '♣' : '♠';
+        const isRed = c.suit === 'hearts' || c.suit === 'diamonds';
+        return `<span style="display:inline-block;padding:4px 8px;border-radius:6px;background:#f8fafc;color:${isRed ? '#dc2626' : '#0f172a'};font-weight:800;margin-right:4px;">${esc(c.rank || c.val)}${suit}</span>`;
+      };
+
+      const poll = async () => {
+        try {
+          const res = await fetch(`/api/rooms/spectate?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
+          if (!res.ok) {
+            bodyEl.innerHTML = '<p style="color:#f87171;">La sala ya se cerró o no está disponible.</p>';
+            return;
+          }
+          const data = await res.json();
+          const st = data.state;
+          if (!st) return;
+          let extraHtml = '';
+          if (st.mode === 'roulette' && st.roulette) {
+            const r = st.roulette;
+            const totalShared = Object.values(r.sharedBets || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+            const hist = (r.history || []).slice(0, 10).map((n) => `<span style="display:inline-block;min-width:24px;text-align:center;padding:2px 5px;border-radius:999px;background:#1e293b;font-weight:700;margin-right:3px;">${n}</span>`).join('');
+            extraHtml = `
+              <div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);margin-bottom:10px;">
+                <div><strong>Estado:</strong> ${r.spinning ? '🎡 Girando ruleta...' : `⏱ Próxima tirada en ${r.nextSpinSecondsLeft || 0}s`} • <strong>Apuestas mesa:</strong> ${formatEuro(totalShared)}</div>
+                <div style="margin-top:6px;font-size:12px;color:#cbd5e1;">${esc(r.statusMsg || '')}</div>
+                ${hist ? `<div style="margin-top:8px;">Últimos: ${hist}</div>` : ''}
+              </div>
+            `;
+          } else if (st.poker) {
+            const pk = st.poker;
+            const board = (pk.community || []).map(renderCard).join('') || '<span style="color:#94a3b8;">Pre-Flop (sin cartas aún)</span>';
+            extraHtml = `
+              <div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);margin-bottom:10px;">
+                <div><strong>Fase:</strong> ${esc(pk.stage || '')} • <strong>Bote:</strong> <span class="gold">${formatEuro(pk.pot || 0)}</span></div>
+                <div style="margin-top:8px;">Mesa: ${board}</div>
+                <div style="margin-top:6px;font-size:12px;color:#cbd5e1;">${esc(pk.statusMsg || '')}</div>
+              </div>
+            `;
+          } else if (st.blackjack) {
+            const bj = st.blackjack;
+            const dCards = (bj.dealerCards || []).map(renderCard).join('') || '<span style="color:#94a3b8;">Esperando apuestas</span>';
+            extraHtml = `
+              <div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);margin-bottom:10px;">
+                <div><strong>Fase:</strong> ${esc(bj.stage || '')}</div>
+                <div style="margin-top:8px;">Crupier: ${dCards}</div>
+                <div style="margin-top:6px;font-size:12px;color:#cbd5e1;">${esc(bj.statusMsg || '')}</div>
+              </div>
+            `;
+          }
+
+          const playersHtml = (st.players || []).map((p) => {
+            const bet = st.mode === 'roulette' ? (p.rouletteTotalBet || 0) : (st.mode === 'blackjack' ? (p.bjBet || 0) : (p.bet || 0));
+            return `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;background:rgba(30,41,59,0.65);margin-bottom:6px;">
+                <div><strong>${esc(p.name)}</strong> ${p.lastAction ? `<small style="color:#94a3b8;">• ${esc(p.lastAction)}</small>` : ''}</div>
+                <div style="font-size:12px;">Saldo: <strong class="gold">${formatEuro(p.balance || 0)}</strong>${bet > 0 ? ` • Apuesta: <strong>${formatEuro(bet)}</strong>` : ''}</div>
+              </div>
+            `;
+          }).join('');
+
+          bodyEl.innerHTML = `${extraHtml}<div style="margin-bottom:6px;font-weight:700;color:#f5d77f;">Jugadores (${(st.players || []).length}/${st.maxPlayers})</div>${playersHtml}`;
+        } catch (_) {
+          bodyEl.innerHTML = '<p style="color:#f87171;">No se pudo actualizar la vista en directo.</p>';
+        }
+      };
+
+      poll();
+      modal._timer = setInterval(poll, 1500);
+    }
+
+    buildLiveSnapshot() {
+      const view = this.activeView || 'roulette';
+      const snap = {
+        view,
+        balance: Math.round(Number(this.state.balance) || 0),
+        updatedAt: Date.now()
+      };
+      if (view === 'poker' && this.poker) {
+        const pk = this.poker;
+        snap.mode = pk.soloMode || 'cash';
+        snap.stage = pk.stage || 'idle';
+        snap.pot = Math.round(Number(pk.pot) || 0);
+        snap.bigBlind = Math.round(Number(pk.bigBlind) || 0);
+        snap.smallBlind = Math.round(Number(pk.smallBlind) || 0);
+        snap.statusMsg = String(pk.statusMsg || '').slice(0, 120);
+        snap.isTourney = Boolean(pk.isTournamentMode && pk.isTournamentMode());
+        snap.tourneyBuyIn = snap.isTourney ? (pk.selectedBuyIn || 0) : 0;
+        snap.community = Array.isArray(pk.community) ? pk.community.slice(0, 5) : [];
+        snap.players = Array.isArray(pk.players) ? pk.players.map((p) => ({
+          name: p.isHuman ? (this.state.playerName || 'Jugador') : p.name,
+          stack: p.isHuman && !snap.isTourney ? snap.balance : Math.round(Number(p.virtualStack) || 0),
+          bet: Math.round(Number(p.bet) || 0),
+          lastAction: p.lastAction || '',
+          folded: Boolean(p.folded)
+        })) : [];
+      } else if (view === 'roulette') {
+        snap.bet = this.table ? Math.round(this.table.getTotalBet()) : 0;
+        snap.history = Array.isArray(this.state.history) ? this.state.history.slice(0, 10) : [];
+      } else if (view === 'blackjack' && this.blackjack) {
+        snap.bet = Math.round(Number(this.blackjack.bet) || 0);
+        snap.stage = this.blackjack.phase || '';
+      } else if (view === 'slots' && this.slots) {
+        snap.bet = Math.round(Number(this.slots.bet) || 0);
+        snap.freeSpins = Math.round(Number(this.slots.freeSpins) || 0);
+      }
+      return snap;
+    }
+
+    openLivePlayerSpectator(playerName) {
+      if (!playerName) return;
+      const old = document.getElementById('spectator-live-modal');
+      if (old) {
+        if (old._timer) clearInterval(old._timer);
+        old.remove();
+      }
+      const esc = (s) => String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const modal = document.createElement('div');
+      modal.id = 'spectator-live-modal';
+      modal.className = 'modal-backdrop';
+      modal.innerHTML = `
+        <div class="modal-card" style="max-width:560px;width:94vw;">
+          <div class="modal-header">
+            <div>
+              <h2>👁️ Viendo en directo a ${esc(playerName)}</h2>
+              <p class="modal-subtitle">Actualización automática en tiempo real</p>
+            </div>
+            <button id="btn-close-spectator" class="btn btn-icon-only" type="button" aria-label="Cerrar">✕</button>
+          </div>
+          <div id="spectator-live-body" class="modal-section" style="min-height:140px;font-size:13px;">
+            Conectando...
+          </div>
+          <div class="modal-footer">
+            <button id="btn-spectator-done" class="btn btn-subtle" type="button">Cerrar vista</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      const closeModal = () => {
+        if (modal._timer) clearInterval(modal._timer);
+        modal.remove();
+      };
+      modal.querySelector('#btn-close-spectator').addEventListener('click', closeModal);
+      modal.querySelector('#btn-spectator-done').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      const bodyEl = modal.querySelector('#spectator-live-body');
+      const renderCard = (c) => {
+        if (!c || c === 'BACK') return '<span style="display:inline-block;padding:4px 7px;border-radius:6px;background:#1e293b;border:1px solid #475569;margin-right:4px;">🂠</span>';
+        const suit = c.suit === 'hearts' ? '♥' : c.suit === 'diamonds' ? '♦' : c.suit === 'clubs' ? '♣' : '♠';
+        const isRed = c.suit === 'hearts' || c.suit === 'diamonds';
+        return `<span style="display:inline-block;padding:4px 8px;border-radius:6px;background:#f8fafc;color:${isRed ? '#dc2626' : '#0f172a'};font-weight:800;margin-right:4px;">${esc(c.rank || c.val)}${suit}</span>`;
+      };
+
+      const poll = async () => {
+        try {
+          const res = await fetch(`/api/live/watch?name=${encodeURIComponent(playerName)}`, { cache: 'no-store' });
+          if (!res.ok) {
+            bodyEl.innerHTML = '<p style="color:#f87171;">Este jugador se ha desconectado.</p>';
+            return;
+          }
+          const data = await res.json();
+          const st = data.liveState;
+          if (!st) {
+            bodyEl.innerHTML = `<p><strong>${esc(playerName)}</strong> está conectado, esperando su primera jugada...</p>`;
+            return;
+          }
+          if (data.roomCode) {
+            closeModal();
+            this.openSpectatorModal(data.roomCode, `Sala de ${playerName}`);
+            return;
+          }
+          let html = `<div style="margin-bottom:8px;">Saldo actual: <strong class="gold">${formatEuro(st.balance || 0)}</strong></div>`;
+          if (st.view === 'poker') {
+            const modeLabel = st.mode === 'sng' ? `Sit & Go (${formatEuro(st.tourneyBuyIn || 0)})`
+              : st.mode === 'mtt' ? `Torneo MTT (${formatEuro(st.tourneyBuyIn || 0)})`
+              : `Póker Cash (${formatEuro(st.smallBlind || 0)} / ${formatEuro(st.bigBlind || 0)})`;
+            const board = (st.community || []).map(renderCard).join('') || '<span style="color:#94a3b8;">Pre-Flop</span>';
+            html += `
+              <div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);margin-bottom:10px;">
+                <div><strong>${modeLabel}</strong> • Fase: <strong>${esc(st.stage || '')}</strong> • Bote: <strong class="gold">${formatEuro(st.pot || 0)}</strong></div>
+                <div style="margin-top:8px;">Mesa: ${board}</div>
+                <div style="margin-top:6px;font-size:12px;color:#cbd5e1;">${esc(st.statusMsg || '')}</div>
+              </div>
+            `;
+            const rows = (st.players || []).map((p) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(30,41,59,0.65);margin-bottom:5px;${p.folded ? 'opacity:0.5;' : ''}">
+                <div><strong>${esc(p.name)}</strong> ${p.lastAction ? `<small style="color:#94a3b8;">• ${esc(p.lastAction)}</small>` : ''}</div>
+                <div style="font-size:12px;"><strong class="gold">${formatEuro(p.stack || 0)}</strong>${p.bet > 0 ? ` • Apuesta: ${formatEuro(p.bet)}` : ''}</div>
+              </div>
+            `).join('');
+            html += rows;
+          } else if (st.view === 'roulette') {
+            const hist = (st.history || []).map((n) => `<span style="display:inline-block;min-width:24px;text-align:center;padding:2px 5px;border-radius:999px;background:#1e293b;font-weight:700;margin-right:3px;">${n}</span>`).join('');
+            html += `<div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);">
+              <div>🎡 <strong>Jugando Ruleta En Vivo</strong> • Apuesta en mesa: <strong class="gold">${formatEuro(st.bet || 0)}</strong></div>
+              ${hist ? `<div style="margin-top:8px;">Últimos números: ${hist}</div>` : ''}
+            </div>`;
+          } else if (st.view === 'blackjack') {
+            html += `<div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);">
+              <div>🂡 <strong>Jugando Blackjack 21</strong> • Fase: <strong>${esc(st.stage || '')}</strong> • Apuesta: <strong class="gold">${formatEuro(st.bet || 0)}</strong></div>
+            </div>`;
+          } else {
+            html += `<div style="padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(245,215,127,0.25);">
+              <div>🎰 <strong>Jugando Slots VIP</strong> • Apuesta: <strong class="gold">${formatEuro(st.bet || 0)}</strong>${st.freeSpins > 0 ? ` • Tiradas gratis: ${st.freeSpins}` : ''}</div>
+            </div>`;
+          }
+          bodyEl.innerHTML = html;
+        } catch (_) {
+          bodyEl.innerHTML = '<p style="color:#f87171;">No se pudo actualizar la retransmisión.</p>';
+        }
+      };
+
+      poll();
+      modal._timer = setInterval(poll, 1500);
     }
 
     closeMultiplayerModal() {
@@ -1042,6 +1310,7 @@
       if (this.dom.mpRoomBanner) this.dom.mpRoomBanner.classList.add('hidden');
       this.poker.setRemoteRoom(null, null);
       if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
+      if (this.liarsbar && this.liarsbar.setRemoteRoom) this.liarsbar.setRemoteRoom(null, null);
       this.croupier.setState('betting', 'Has vuelto al modo individual. ¡Coloca tus fichas!');
     }
 
@@ -1106,13 +1375,20 @@
 
       if (['poker-1v1', 'poker-2v2', 'poker-5p', 'poker-sng'].includes(roomState.mode)) {
         if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
+        if (this.liarsbar && this.liarsbar.setRemoteRoom) this.liarsbar.setRemoteRoom(null, null);
         this.poker.setRemoteRoom(roomState, this.mp);
       } else if (roomState.mode === 'blackjack') {
         this.poker.setRemoteRoom(null, null);
+        if (this.liarsbar && this.liarsbar.setRemoteRoom) this.liarsbar.setRemoteRoom(null, null);
         if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(roomState, this.mp);
+      } else if (roomState.mode === 'liarsbar') {
+        this.poker.setRemoteRoom(null, null);
+        if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
+        if (this.liarsbar && this.liarsbar.setRemoteRoom) this.liarsbar.setRemoteRoom(roomState, this.mp);
       } else if (roomState.mode === 'roulette') {
         this.poker.setRemoteRoom(null, null);
         if (this.blackjack && this.blackjack.setRemoteRoom) this.blackjack.setRemoteRoom(null, null);
+        if (this.liarsbar && this.liarsbar.setRemoteRoom) this.liarsbar.setRemoteRoom(null, null);
         if (this.dom.btnSpin) this.dom.btnSpin.classList.add('hidden');
         const rState = roomState.roulette;
         if (Array.isArray(rState.lightningNumbers) && rState.lightningNumbers.length > 0 && !this.wheel.isBusy()) {
@@ -1165,6 +1441,7 @@
       this.dom.viewPoker.classList.toggle('hidden', viewName !== 'poker');
       if (this.dom.viewBlackjack) this.dom.viewBlackjack.classList.toggle('hidden', viewName !== 'blackjack');
       if (this.dom.viewSlots) this.dom.viewSlots.classList.toggle('hidden', viewName !== 'slots');
+      if (this.dom.viewLiarsBar) this.dom.viewLiarsBar.classList.toggle('hidden', viewName !== 'liarsbar');
 
       if (viewName === 'roulette') {
         this.table.repositionHotspots();
@@ -1175,6 +1452,15 @@
         this.blackjack.render();
       } else if (viewName === 'slots' && this.slots) {
         this.slots.render();
+      } else if (viewName === 'liarsbar' && this.liarsbar) {
+        if (this.liarsbar.scene3d) setTimeout(() => this.liarsbar.scene3d.resize(), 20);
+        this.liarsbar.render();
+        if (!this.ytManualActive && !this.ytAutoLiarsActive && this.state.soundEnabled) {
+          this.playYouTubeVideoId('mvkcyB_lve0', true);
+        }
+      }
+      if (viewName !== 'liarsbar' && this.ytAutoLiarsActive) {
+        this.stopYouTubeMusic();
       }
     }
 
@@ -2358,7 +2644,8 @@
             body: JSON.stringify({
               sessionId: sid,
               name: this.state.playerName || 'Jugador 1',
-              roomCode: this.mp && this.mp.session ? this.mp.session.code : ''
+              roomCode: this.mp && this.mp.session ? this.mp.session.code : '',
+              liveState: this.buildLiveSnapshot()
             })
           });
           if (!res.ok) return;
@@ -2382,10 +2669,20 @@
                 const safeN = String(p.name || 'Jugador').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                 const tag = p.inRoom && p.roomCode ? ` • Sala ${p.roomCode}` : '';
                 const isMe = p.sessionId === sid || p.name === (this.state.playerName || 'Jugador 1');
-                const invAttr = !isMe ? `data-invite-sid="${p.sessionId || ''}" data-invite-name="${safeN}" title="Haz clic para invitar a ${safeN} a jugar"` : '';
-                return `<span class="online-player-pill ${p.inRoom ? 'in-room' : ''} ${!isMe ? 'can-invite' : ''}" ${invAttr}>${safeN}${tag}${!isMe ? ' 📩' : ''}</span>`;
+                const invAttr = !isMe ? `data-invite-sid="${p.sessionId || ''}" data-invite-name="${safeN}" title="Clic para invitar a ${safeN}"` : '';
+                const watchBtn = !isMe ? ` <button class="online-watch-btn" data-watch-player="${safeN}" data-watch-room="${p.roomCode || ''}" type="button" title="Ver en directo cómo juega ${safeN}" style="background:none;border:none;cursor:pointer;padding:0 2px;font-size:12px;">👁️</button>` : '';
+                return `<span class="online-player-pill ${p.inRoom ? 'in-room' : ''} ${!isMe ? 'can-invite' : ''}" ${invAttr}>${safeN}${tag}${watchBtn}${!isMe ? ' 📩' : ''}</span>`;
               })
               .join('');
+            this.dom.onlinePlayersList.querySelectorAll('[data-watch-player]').forEach((btn) => {
+              btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const tName = btn.dataset.watchPlayer || 'Jugador';
+                const tRoom = btn.dataset.watchRoom || '';
+                if (tRoom) this.openSpectatorModal(tRoom, `Sala de ${tName}`);
+                else this.openLivePlayerSpectator(tName);
+              });
+            });
             this.dom.onlinePlayersList.querySelectorAll('[data-invite-name]').forEach((pill) => {
               pill.addEventListener('click', () => {
                 const tSid = pill.dataset.inviteSid || '';
@@ -2817,22 +3114,41 @@
         return;
       }
       try { localStorage.setItem('casino_yt_url_v1', raw.trim()); } catch (_) {}
+      this.playYouTubeVideoId(vid, false);
+      this.closeYtMusicModal();
+    }
+
+    playYouTubeVideoId(vid, autoLiars = false) {
+      if (!vid) return;
+      if (global.location && global.location.protocol === 'file:') {
+        // YouTube bloquea los iframe embebidos desde file:// con Error 153 (sin cabecera Referer)
+        this.ytManualActive = false;
+        this.ytAutoLiarsActive = false;
+        if (!autoLiars && this.dom.ytModalError) {
+          this.dom.ytModalError.textContent = 'YouTube bloquea el reproductor desde archivo local (file://). Súbelo a Render (https://) para escucharlo.';
+          this.dom.ytModalError.classList.remove('hidden');
+        }
+        return;
+      }
+      this.ytManualActive = !autoLiars;
+      this.ytAutoLiarsActive = Boolean(autoLiars);
       if (App.Audio) {
         App.Audio.musicOn = false;
         App.Audio.stopAmbientMusic();
       }
       if (this.dom.ytIframeHost && this.dom.ytMiniPlayer) {
-        this.dom.ytIframeHost.innerHTML = `<iframe src="https://www.youtube.com/embed/${vid}?autoplay=1&loop=1&playlist=${vid}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+        this.dom.ytIframeHost.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&loop=1&playlist=${vid}&rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
         this.dom.ytMiniPlayer.classList.remove('hidden');
       }
       if (this.dom.btnMusic) {
         this.dom.btnMusic.classList.add('music-on');
-        this.dom.btnMusic.title = 'Reproduciendo música de YouTube';
+        this.dom.btnMusic.title = autoLiars ? "Música de Liar's Bar" : 'Reproduciendo música de YouTube';
       }
-      this.closeYtMusicModal();
     }
 
     stopYouTubeMusic() {
+      this.ytManualActive = false;
+      this.ytAutoLiarsActive = false;
       if (this.dom.ytIframeHost) this.dom.ytIframeHost.innerHTML = '';
       if (this.dom.ytMiniPlayer) this.dom.ytMiniPlayer.classList.add('hidden');
     }

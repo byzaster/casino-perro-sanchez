@@ -298,7 +298,7 @@ function getTodayKey() {
 
 function createRoomState(mode, hostName, hostBalance, hostMeta = {}) {
   const code = generateCode();
-  const maxPlayers = mode === 'poker-1v1' ? 2 : mode === 'poker-2v2' ? 4 : (mode === 'poker-5p' || mode === 'blackjack') ? 5 : 6;
+  const maxPlayers = mode === 'poker-1v1' ? 2 : (mode === 'poker-2v2' || mode === 'liarsbar') ? 4 : (mode === 'poker-5p' || mode === 'blackjack') ? 5 : 6;
   const hostId = 'p_' + crypto.randomBytes(4).toString('hex');
   const hostToken = crypto.randomBytes(8).toString('hex');
   const initBal =
@@ -389,6 +389,19 @@ function createRoomState(mode, hostName, hostBalance, hostMeta = {}) {
       statusMsg: 'Hagan sus apuestas y pulsen "Repartir 21".',
       dealerSpeech: '¡Bienvenidos a Blackjack 21 Multijugador! El Blackjack paga 3:2.'
     },
+    liarsbar: {
+      roundNum: 0,
+      stage: 'idle', // 'idle' | 'playing' | 'reveal' | 'roulette' | 'finished'
+      buyIn: 5000,
+      pot: 0,
+      tableRank: 'A',
+      turnIdx: 0,
+      lastPlay: null,
+      revealedCards: [],
+      rouletteEvent: null,
+      winnerId: null,
+      statusMsg: 'Esperando al anfitrión para empezar Liar\'s Bar (2–4 jugadores).'
+    },
     chat: [
       {
         id: 'sys_' + Date.now(),
@@ -445,7 +458,12 @@ function sanitizeRoomForPlayer(room, viewerId) {
         bjCards: Array.isArray(p.bjCards) ? p.bjCards : [],
         bjDone: Boolean(p.bjDone),
         bjDoubled: Boolean(p.bjDoubled),
-        bjResult: p.bjResult || ''
+        bjResult: p.bjResult || '',
+        lbHand: p.id === viewerId ? (Array.isArray(p.lbHand) ? p.lbHand : []) : [],
+        lbCardCount: Array.isArray(p.lbHand) ? p.lbHand.length : 0,
+        lbAlive: p.lbAlive !== false,
+        lbChambersUsed: Number(p.lbChambersUsed) || 0,
+        lbAction: p.lbAction || ''
       };
     }),
     poker: {
@@ -502,6 +520,22 @@ function sanitizeRoomForPlayer(room, viewerId) {
         : room.blackjack.dealerCards,
       statusMsg: room.blackjack.statusMsg,
       dealerSpeech: room.blackjack.dealerSpeech
+    } : null,
+    liarsbar: room.liarsbar ? {
+      roundNum: room.liarsbar.roundNum,
+      stage: room.liarsbar.stage,
+      buyIn: room.liarsbar.buyIn,
+      pot: room.liarsbar.pot,
+      tableRank: room.liarsbar.tableRank,
+      turnIdx: room.liarsbar.turnIdx,
+      lastPlay: room.liarsbar.lastPlay ? {
+        playerIdx: room.liarsbar.lastPlay.playerIdx,
+        claimedCount: room.liarsbar.lastPlay.claimedCount
+      } : null,
+      revealedCards: (room.liarsbar.stage === 'reveal' || room.liarsbar.stage === 'roulette') ? room.liarsbar.revealedCards : [],
+      rouletteEvent: room.liarsbar.rouletteEvent || null,
+      winnerId: room.liarsbar.winnerId || null,
+      statusMsg: room.liarsbar.statusMsg
     } : null,
     chat: room.chat.slice(-40)
   };
@@ -1321,7 +1355,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/rooms/create' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
-      const mode = ['poker-1v1', 'poker-2v2', 'poker-5p', 'poker-sng', 'roulette', 'blackjack'].includes(body.mode) ? body.mode : 'poker-1v1';
+      const mode = ['poker-1v1', 'poker-2v2', 'poker-5p', 'poker-sng', 'roulette', 'blackjack', 'liarsbar'].includes(body.mode) ? body.mode : 'poker-1v1';
       let accountKey = '';
       if (body.accountUsername && body.accountToken) {
         const cand = savedAccounts.get(String(body.accountUsername).trim().toLowerCase());
@@ -1729,6 +1763,168 @@ const server = http.createServer(async (req, res) => {
           player.bjDone = true;
           bj.dealerSpeech = `¡${player.name} dobla apuesta!`;
           bjAdvance();
+        }
+      }
+
+      // ==================== ACCIONES LIAR'S BAR MULTIJUGADOR ====================
+      if (room.mode === 'liarsbar' && room.liarsbar) {
+        const lb = room.liarsbar;
+        const buildLbDeck = () => {
+          const deck = [];
+          for (let i = 0; i < 6; i++) deck.push({ id: `A${i}`, rank: 'A' });
+          for (let i = 0; i < 6; i++) deck.push({ id: `K${i}`, rank: 'K' });
+          for (let i = 0; i < 6; i++) deck.push({ id: `Q${i}`, rank: 'Q' });
+          deck.push({ id: 'J0', rank: 'J' }, { id: 'J1', rank: 'J' });
+          for (let i = deck.length - 1; i > 0; i--) {
+            const j = crypto.randomInt(i + 1);
+            const tmp = deck[i];
+            deck[i] = deck[j];
+            deck[j] = tmp;
+          }
+          return deck;
+        };
+        const lbStartRound = () => {
+          const alive = room.players.filter((p) => p.lbAlive !== false);
+          if (alive.length <= 1) {
+            const w = alive[0] || room.players[0];
+            lb.stage = 'finished';
+            lb.winnerId = w ? w.id : null;
+            if (w && lb.pot > 0) {
+              w.balance += lb.pot;
+              syncPlayerToProfile(w);
+            }
+            lb.statusMsg = `${w ? w.name : 'Ganador'} sobrevive y se lleva ${lb.pot} €!`;
+            broadcastRoom(room);
+            return;
+          }
+          lb.roundNum++;
+          lb.stage = 'playing';
+          lb.tableRank = ['A', 'K', 'Q'][crypto.randomInt(3)];
+          lb.lastPlay = null;
+          lb.revealedCards = [];
+          lb.rouletteEvent = null;
+          const deck = buildLbDeck();
+          room.players.forEach((p) => {
+            p.lbHand = p.lbAlive !== false ? deck.splice(0, 5) : [];
+            p.lbAction = p.lbAlive !== false ? '' : 'ELIMINADO';
+          });
+          lb.turnIdx = Math.max(0, room.players.findIndex((p) => p.lbAlive !== false));
+          const starter = room.players[lb.turnIdx];
+          lb.statusMsg = `Ronda ${lb.roundNum} • Objetivo: ${lb.tableRank}. Empieza ${starter ? starter.name : 'Jugador'}.`;
+        };
+        const lbTriggerLiar = (accuserIdx) => {
+          if (!lb.lastPlay) return;
+          lb.stage = 'reveal';
+          const accuser = room.players[accuserIdx];
+          const target = room.players[lb.lastPlay.playerIdx];
+          lb.revealedCards = lb.lastPlay.cards.slice();
+          const hasLie = lb.revealedCards.some((c) => c.rank !== lb.tableRank && c.rank !== 'J');
+          const victimIdx = hasLie ? lb.lastPlay.playerIdx : accuserIdx;
+          const victim = room.players[victimIdx];
+          accuser.lbAction = '¡MENTIROSO!';
+          lb.statusMsg = hasLie
+            ? `MENTIRA DETECTADA. ${target.name} coge el revólver...`
+            : `ACUSACIÓN FALLIDA. ${accuser.name} coge el revólver...`;
+          broadcastRoom(room);
+
+          setTimeout(() => {
+            if (!rooms.has(room.code)) return;
+            lb.stage = 'roulette';
+            lb.turnIdx = victimIdx;
+            victim.lbChambersUsed = (victim.lbChambersUsed || 0) + 1;
+            const dead = victim.lbChambersUsed >= (victim.lbBulletAt || 1);
+            lb.rouletteEvent = {
+              id: crypto.randomBytes(4).toString('hex'),
+              victimIdx,
+              victimId: victim.id,
+              victimName: victim.name,
+              dead
+            };
+            lb.statusMsg = `${victim.name} coge el revólver y gira el tambor...`;
+            broadcastRoom(room);
+
+            setTimeout(() => {
+              if (!rooms.has(room.code)) return;
+              if (dead) {
+                victim.lbAlive = false;
+                victim.lbAction = 'ELIMINADO';
+                lb.statusMsg = `DISPARO FATAL. ${victim.name} ha muerto en la mesa.`;
+              } else {
+                victim.lbAction = `*Clic* (${victim.lbChambersUsed}/6)`;
+                lb.statusMsg = `*Clic* en vacío... ${victim.name} sobrevive.`;
+              }
+              broadcastRoom(room);
+
+              setTimeout(() => {
+                if (!rooms.has(room.code)) return;
+                lbStartRound();
+                broadcastRoom(room);
+              }, 1600);
+            }, 1250);
+          }, 1750);
+        };
+
+        if (action === 'lb_start' && (lb.stage === 'idle' || lb.stage === 'finished')) {
+          if (room.players.length < 2) {
+            lb.statusMsg = 'Necesitas al menos 2 jugadores en la sala para empezar.';
+          } else {
+            const stake = Math.max(500, Math.round(Number(payload?.buyIn) || 5000));
+            const allHave = room.players.every((p) => p.balance >= stake);
+            if (!allHave) {
+              lb.statusMsg = `Todos los jugadores necesitan al menos ${stake} € para esta entrada.`;
+            } else {
+              lb.buyIn = stake;
+              lb.pot = stake * room.players.length;
+              lb.roundNum = 0;
+              lb.winnerId = null;
+              room.players.forEach((p) => {
+                p.balance -= stake;
+                syncPlayerToProfile(p);
+                p.lbAlive = true;
+                p.lbChambersUsed = 0;
+                p.lbBulletAt = 1 + crypto.randomInt(6);
+                p.lbAction = '';
+              });
+              lbStartRound();
+            }
+          }
+        } else if (action === 'lb_play' && lb.stage === 'playing' && room.players[lb.turnIdx]?.id === player.id) {
+          const wantedIds = Array.isArray(payload?.cardIds) ? payload.cardIds.slice(0, 3) : [];
+          const hand = Array.isArray(player.lbHand) ? player.lbHand : [];
+          const played = hand.filter((c) => wantedIds.includes(c.id));
+          if (played.length >= 1) {
+            const playedSet = new Set(played.map((c) => c.id));
+            player.lbHand = hand.filter((c) => !playedSet.has(c.id));
+            player.lbAction = `Echó ${played.length} ("${lb.tableRank}")`;
+            lb.lastPlay = { playerIdx: lb.turnIdx, cards: played, claimedCount: played.length };
+            lb.statusMsg = `${player.name} echó ${played.length} carta${played.length > 1 ? 's' : ''} ("${lb.tableRank}").`;
+
+            let nextIdx = -1;
+            for (let step = 1; step <= room.players.length; step++) {
+              const cand = (lb.turnIdx + step) % room.players.length;
+              if (room.players[cand].lbAlive !== false && (room.players[cand].lbHand || []).length > 0) {
+                nextIdx = cand;
+                break;
+              }
+            }
+            if (nextIdx === -1 || nextIdx === lb.turnIdx) {
+              let challenger = lb.turnIdx;
+              for (let step = 1; step < room.players.length; step++) {
+                const cand = (lb.turnIdx + step) % room.players.length;
+                if (room.players[cand].lbAlive !== false) {
+                  challenger = cand;
+                  break;
+                }
+              }
+              lbTriggerLiar(challenger);
+              return sendJson(res, 200, { ok: true, state: sanitizeRoomForPlayer(room, player.id) });
+            } else {
+              lb.turnIdx = nextIdx;
+            }
+          }
+        } else if (action === 'lb_liar' && lb.stage === 'playing' && room.players[lb.turnIdx]?.id === player.id && lb.lastPlay && lb.lastPlay.playerIdx !== lb.turnIdx) {
+          lbTriggerLiar(lb.turnIdx);
+          return sendJson(res, 200, { ok: true, state: sanitizeRoomForPlayer(room, player.id) });
         }
       }
 

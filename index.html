@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ruleta Europea En Vivo — Casino Perro Sánchez</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23AA151B'/%3E%3Crect y='16' width='64' height='32' fill='%23F1BF00'/%3E%3Crect x='14' y='24' width='10' height='16' rx='3' fill='%23AA151B' stroke='%23996500' stroke-width='1.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=20261222j" />
+  <link rel="stylesheet" href="styles.css?v=20261223r" />
 </head>
 <body>
   <div class="app-shell">
@@ -94,6 +94,9 @@
       </button>
       <button class="game-tab" data-view="slots" type="button">
         <span>🎰</span> Slots VIP
+      </button>
+      <button class="game-tab" data-view="liarsbar" type="button">
+        <span>🔫</span> Liar's Bar
       </button>
       <button id="btn-open-multiplayer" class="btn btn-gold-outline nav-mp-btn" type="button" title="Crea o únete a una sala con código para jugar 1v1, 2v2, hasta 5 jugadores o Ruleta">
         🌐 Multijugador (Salas)
@@ -261,6 +264,7 @@
 
     <!-- ==================== VISTA 4: SLOTS VIP ==================== -->
     <div id="view-slots" class="game-view hidden" aria-label="Máquina Tragaperras Slots VIP"></div>
+    <div id="view-liarsbar" class="game-view hidden" aria-label="Liar's Bar - Faroleo y Ruleta Rusa"></div>
   </div>
 
   <!-- Modal Cajero / Bóveda -->
@@ -370,6 +374,10 @@
             <button class="mp-mode-btn" data-mode="blackjack" type="button">
               <strong>🂡 Blackjack 21 Multijugador</strong>
               <small>Misma mesa contra el crupier (hasta 5)</small>
+            </button>
+            <button class="mp-mode-btn" data-mode="liarsbar" type="button">
+              <strong>🔫 Liar's Bar con amigos</strong>
+              <small>Faroleo 3D y Ruleta Rusa (2–4 jugadores)</small>
             </button>
           </div>
           <button id="btn-mp-fourcolor" class="btn btn-subtle autovault-on mp-full-btn" type="button" aria-pressed="true">
@@ -590,16 +598,18 @@
   </div>
 
   <!-- Módulos cargados de forma clásica para funcionar tanto en http:// como en file:// -->
-  <script defer src="js/themes.js?v=20261222j"></script>
-  <script defer src="js/constants.js?v=20261222j"></script>
-  <script defer src="js/audio.js?v=20261222j"></script>
-  <script defer src="js/wheel.js?v=20261222j"></script>
-  <script defer src="js/croupier.js?v=20261222j"></script>
-  <script defer src="js/betting.js?v=20261222j"></script>
-  <script defer src="js/multiplayer.js?v=20261222j"></script>
-  <script defer src="js/poker.js?v=20261222j"></script>
-  <script defer src="js/blackjack.js?v=20261222j"></script>
-  <script defer src="js/slots.js?v=20261222j"></script>
-  <script defer src="js/app.js?v=20261222j"></script>
+  <script defer src="js/themes.js?v=20261223r"></script>
+  <script defer src="js/constants.js?v=20261223r"></script>
+  <script defer src="js/audio.js?v=20261223r"></script>
+  <script defer src="js/wheel.js?v=20261223r"></script>
+  <script defer src="js/croupier.js?v=20261223r"></script>
+  <script defer src="js/betting.js?v=20261223r"></script>
+  <script defer src="js/multiplayer.js?v=20261223r"></script>
+  <script defer src="js/poker.js?v=20261223r"></script>
+  <script defer src="js/blackjack.js?v=20261223r"></script>
+  <script defer src="js/slots.js?v=20261223r"></script>
+  <script defer src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script defer src="js/liarsbar.js?v=20261223r"></script>
+  <script defer src="js/app.js?v=20261223r"></script>
 </body>
 </html>
